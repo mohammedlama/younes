@@ -69,6 +69,8 @@ function getR2Client(): S3Client {
   return new S3Client({
     region: 'auto',
     endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
     credentials: {
       accessKeyId,
       secretAccessKey,
@@ -112,10 +114,12 @@ export function generateSafeObjectKey(folder: UploadFolder, filename: string): s
   const cleanName = filename
     .toLowerCase()
     .replace(/[^a-z0-9.\-_]/g, '-')
-    .replace(/-+/g, '-')
-    .slice(0, 80);
-  const ext = cleanName.includes('.') ? cleanName.split('.').pop() : 'bin';
-  const base = cleanName.replace(/\.[^.]+$/, '').slice(0, 40) || 'file';
+    .replace(/-+/g, '-');
+  const dotIndex = cleanName.lastIndexOf('.');
+  const rawExt = dotIndex > 0 ? cleanName.slice(dotIndex + 1).replace(/[^a-z0-9]/g, '').slice(0, 10) : '';
+  const ext = rawExt || 'bin';
+  const rawBase = dotIndex > 0 ? cleanName.slice(0, dotIndex) : cleanName;
+  const base = rawBase.replace(/^-+|-+$/g, '').slice(0, 40) || 'file';
   const id = crypto.randomUUID();
   return `${folder}/${Date.now()}-${id.slice(0, 8)}-${base}.${ext}`;
 }
