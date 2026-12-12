@@ -59,7 +59,7 @@ export function AdminDocumentManager() {
       setName('');
       setFile(null);
       setProgress(null);
-      setToast({ type: 'success', text: 'Document uploaded to Cloudflare R2.' });
+      setToast({ type: 'success', text: 'Document uploaded to server.' });
       await loadDocs();
     } catch (err) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Upload failed' });
@@ -92,10 +92,10 @@ export function AdminDocumentManager() {
   return (
     <div>
       <h1 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '6px' }}>
-        Documents &amp; CV (Cloudflare R2)
+        Documents &amp; CV
       </h1>
       <p style={{ fontSize: '0.875rem', color: '#9ca3af', marginBottom: '20px' }}>
-        Upload CV, certificates, diplomas, and other documents privately to Cloudflare R2.
+        Upload your CV, certificates, diplomas, and other documents securely to the server.
       </p>
 
       {toast ? <div className={`admin-toast ${toast.type}`}>{toast.text}</div> : null}
@@ -152,7 +152,7 @@ export function AdminDocumentManager() {
         </div>
         <div className="admin-field full">
           <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-            {saving ? 'Uploading...' : 'Upload Document to R2'}
+            {saving ? 'Uploading...' : 'Upload Document'}
           </button>
         </div>
       </form>

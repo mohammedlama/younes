@@ -1,7 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import type { Video, VideoCategory, VideoProvider, VideoStatus } from '@/types/database';
+import {
+  Film,
+  FolderOpen,
+  Pause,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+  UploadCloud,
+  X,
+  Image as ImageIcon,
+  Pencil,
+} from 'lucide-react';
+import type { Video, VideoCategory } from '@/types/database';
 import {
   startResumableVideoUpload,
   uploadFileToR2,
@@ -9,7 +22,7 @@ import {
   type ResumableUploadStats,
 } from './uploadHelpers';
 
-interface R2VideoItem {
+interface ServerVideoItem {
   key: string;
   size: number;
   lastModified: string;
@@ -36,12 +49,10 @@ export function AdminVideoManager() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState<number | ''>('');
-  const [provider, setProvider] = useState<VideoProvider>('mp4');
-  const [videoUrl, setVideoUrl] = useState('');
+  const [existingVideoUrl, setExistingVideoUrl] = useState('');
   const [thumbnailObjectKey, setThumbnailObjectKey] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [technologyText, setTechnologyText] = useState('');
-  const [status, setStatus] = useState<VideoStatus>('ready');
   const [isDisplayed, setIsDisplayed] = useState(true);
   const [sortOrder, setSortOrder] = useState(0);
 
@@ -53,11 +64,12 @@ export function AdminVideoManager() {
   const [isPaused, setIsPaused] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const [r2ModalOpen, setR2ModalOpen] = useState(false);
-  const [r2Items, setR2Items] = useState<R2VideoItem[]>([]);
-  const [loadingR2, setLoadingR2] = useState(false);
+  const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [serverItems, setServerItems] = useState<ServerVideoItem[]>([]);
+  const [loadingServer, setLoadingServer] = useState(false);
 
   const uploaderRef = useRef<ResumableUploadController | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -71,7 +83,7 @@ export function AdminVideoManager() {
       setVideos(vData.items || []);
       setCategories(cData.items || []);
     } catch {
-      setToast({ type: 'error', text: 'Failed to load videos or categories.' });
+      setToast({ type: 'error', text: 'Could not load your videos. Please refresh the page.' });
     } finally {
       setLoading(false);
     }
@@ -93,7 +105,7 @@ export function AdminVideoManager() {
     if (file) {
       setLocalPreviewUrl(URL.createObjectURL(file));
       if (!name.trim()) {
-        setName(file.name);
+        setName(file.name.replace(/\.[^.]+$/, ''));
       }
     } else {
       setLocalPreviewUrl('');
@@ -105,12 +117,10 @@ export function AdminVideoManager() {
     setName('');
     setDescription('');
     setCategoryId(categories[0]?.id ?? '');
-    setProvider('mp4');
-    setVideoUrl('');
+    setExistingVideoUrl('');
     setThumbnailObjectKey('');
     setThumbnailUrl('');
     setTechnologyText('Premiere Pro, After Effects');
-    setStatus('ready');
     setIsDisplayed(true);
     setSortOrder(videos.length + 1);
     attachSelectedVideo(null);
@@ -125,12 +135,10 @@ export function AdminVideoManager() {
     setName(v.name);
     setDescription(v.description || '');
     setCategoryId(v.category_id);
-    setProvider(v.provider);
-    setVideoUrl(v.video_url || '');
+    setExistingVideoUrl(v.video_url || '');
     setThumbnailObjectKey(v.thumbnail_object_key || '');
     setThumbnailUrl(v.thumbnail_url || '');
     setTechnologyText((v.technology || []).join(', '));
-    setStatus(v.status);
     setIsDisplayed(v.is_displayed);
     setSortOrder(v.sort_order);
     attachSelectedVideo(null);
@@ -140,33 +148,35 @@ export function AdminVideoManager() {
     setModalOpen(true);
   };
 
-  const openR2Browser = async () => {
-    setR2ModalOpen(true);
-    setLoadingR2(true);
+  const openServerLibrary = async () => {
+    setServerModalOpen(true);
+    setLoadingServer(true);
     try {
       const res = await fetch('/api/admin/r2-videos', { cache: 'no-store' });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to list R2 bucket');
-      setR2Items(data.items || []);
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Could not open server library');
+      setServerItems(data.items || []);
     } catch (err) {
-      setToast({ type: 'error', text: err instanceof Error ? err.message : 'Failed to list R2' });
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Could not open server library',
+      });
     } finally {
-      setLoadingR2(false);
+      setLoadingServer(false);
     }
   };
 
-  const importFromR2 = (item: R2VideoItem) => {
-    setR2ModalOpen(false);
+  const importFromServer = (item: ServerVideoItem) => {
+    setServerModalOpen(false);
     setEditingId(null);
-    setName(item.key.split('/').pop() || item.key);
+    const filename = item.key.split('/').pop() || item.key;
+    setName(filename.replace(/\.[^.]+$/, ''));
     setDescription('');
     setCategoryId(categories[0]?.id ?? '');
-    setProvider('mp4');
-    setVideoUrl(item.publicUrl || `/api/videos/stream/${item.key}`);
+    setExistingVideoUrl(item.publicUrl || `/api/videos/stream/${item.key}`);
     setThumbnailObjectKey('');
     setThumbnailUrl('');
     setTechnologyText('Premiere Pro, After Effects');
-    setStatus('ready');
     setIsDisplayed(true);
     setSortOrder(videos.length + 1);
     attachSelectedVideo(null);
@@ -188,14 +198,14 @@ export function AdminVideoManager() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!categoryId) {
-      setToast({ type: 'error', text: 'Please select a category.' });
+      setToast({ type: 'error', text: 'Please choose a category for this video.' });
       return;
     }
 
-    if (provider === 'mp4' && !videoFile && !videoUrl.trim()) {
+    if (!videoFile && !existingVideoUrl.trim()) {
       setToast({
         type: 'error',
-        text: 'Please select a video file to upload or enter a video URL.',
+        text: 'Please choose a video file to upload to the server.',
       });
       return;
     }
@@ -204,8 +214,7 @@ export function AdminVideoManager() {
     setToast(null);
     setIsPaused(false);
     try {
-      let finalVideoUrl = videoUrl;
-      let finalStatus: VideoStatus = status;
+      let finalVideoUrl = existingVideoUrl;
       let finalThumbKey = thumbnailObjectKey;
       let finalThumbUrl = thumbnailUrl;
 
@@ -217,13 +226,12 @@ export function AdminVideoManager() {
         }
       }
 
-      if (provider === 'mp4' && videoFile) {
+      if (videoFile) {
         const controller = startResumableVideoUpload(videoFile, setUploadStats);
         uploaderRef.current = controller;
-        const uploadedR2 = await controller.promise;
+        const uploaded = await controller.promise;
         uploaderRef.current = null;
-        finalVideoUrl = uploadedR2.publicUrl || `/api/videos/stream/${uploadedR2.objectKey}`;
-        finalStatus = 'ready';
+        finalVideoUrl = uploaded.publicUrl || `/api/videos/stream/${uploaded.objectKey}`;
       }
 
       const payload = {
@@ -231,7 +239,7 @@ export function AdminVideoManager() {
         category_id: Number(categoryId),
         name,
         description,
-        provider,
+        provider: 'mp4',
         video_url: finalVideoUrl,
         stream_uid: '',
         thumbnail_object_key: finalThumbKey,
@@ -241,7 +249,7 @@ export function AdminVideoManager() {
           .split(',')
           .map((t) => t.trim())
           .filter(Boolean),
-        status: finalStatus,
+        status: 'ready',
         is_displayed: isDisplayed,
         sort_order: Number(sortOrder),
       };
@@ -253,12 +261,15 @@ export function AdminVideoManager() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Failed to save video');
+        throw new Error(data.error || 'Could not save video');
       }
 
       setModalOpen(false);
       setUploadStats(null);
-      setToast({ type: 'success', text: 'Video saved to R2 & Supabase.' });
+      setToast({
+        type: 'success',
+        text: editingId ? 'Video updated.' : 'Video uploaded to server and saved.',
+      });
       await loadData();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Save failed';
@@ -293,14 +304,14 @@ export function AdminVideoManager() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Delete this video from Supabase and R2?')) return;
+    if (!confirm('Remove this video from your portfolio and server?')) return;
     const res = await fetch(`/api/admin/videos?id=${id}`, { method: 'DELETE' });
     const data = await res.json();
     if (data.ok) {
-      setToast({ type: 'success', text: 'Video deleted.' });
+      setToast({ type: 'success', text: 'Video removed.' });
       await loadData();
     } else {
-      setToast({ type: 'error', text: data.error || 'Delete failed' });
+      setToast({ type: 'error', text: data.error || 'Could not remove video' });
     }
   };
 
@@ -313,143 +324,272 @@ export function AdminVideoManager() {
     return matchesSearch && matchesCat;
   });
 
+  const publishedCount = videos.filter((v) => v.is_displayed).length;
+
   return (
-    <div>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '16px',
-          marginBottom: '20px',
-          flexWrap: 'wrap',
-        }}
-      >
+    <div className="vm-page">
+      <div className="vm-header">
         <div>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Video Management (Cloudflare R2)</h1>
-          <p style={{ fontSize: '0.875rem', color: '#9ca3af', marginTop: '4px' }}>
-            Fast parallel resumable uploads directly to your R2 <code>videos/</code> bucket, linked to Supabase.
+          <div className="vm-eyebrow">MEDIA STUDIO</div>
+          <h1 className="vm-title">Your Videos</h1>
+          <p className="vm-subtitle">
+            Upload vertical reels directly to your server, organize them by category, and publish to your portfolio.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button type="button" className="admin-btn admin-btn-secondary" onClick={openR2Browser}>
-            Browse R2 videos/
+        <div className="vm-header-actions">
+          <button type="button" className="admin-btn admin-btn-secondary" onClick={openServerLibrary}>
+            <FolderOpen size={16} />
+            <span>Server Library</span>
           </button>
           <button type="button" className="admin-btn admin-btn-primary" onClick={openCreate}>
-            + Upload Video
+            <Plus size={16} />
+            <span>Upload Video</span>
           </button>
+        </div>
+      </div>
+
+      <div className="vm-summary-strip">
+        <div className="vm-summary-pill">
+          <span className="vm-summary-num">{videos.length}</span>
+          <span className="vm-summary-label">Total Videos</span>
+        </div>
+        <div className="vm-summary-pill">
+          <span className="vm-summary-num">{publishedCount}</span>
+          <span className="vm-summary-label">Live on Site</span>
+        </div>
+        <div className="vm-summary-pill">
+          <span className="vm-summary-num">{categories.length}</span>
+          <span className="vm-summary-label">Categories</span>
         </div>
       </div>
 
       {toast ? <div className={`admin-toast ${toast.type}`}>{toast.text}</div> : null}
 
-      <div className="admin-card">
-        <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
-          <input
-            type="search"
-            className="admin-input"
-            style={{ maxWidth: '280px' }}
-            placeholder="Search videos..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <select
-            className="admin-select"
-            style={{ maxWidth: '240px' }}
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-          >
-            <option value="all">All Categories</option>
+      <div className="admin-card vm-toolbar-card">
+        <div className="vm-toolbar">
+          <div className="vm-search-box">
+            <Search size={16} className="vm-search-icon" />
+            <input
+              type="search"
+              className="admin-input vm-search-input"
+              placeholder="Search by video title..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <div className="vm-filter-pills" role="tablist" aria-label="Filter by category">
+            <button
+              type="button"
+              className={`vm-filter-pill ${filterCategory === 'all' ? 'active' : ''}`}
+              onClick={() => setFilterCategory('all')}
+            >
+              All
+            </button>
             {categories.map((cat) => (
-              <option key={cat.id} value={String(cat.id)}>
+              <button
+                key={cat.id}
+                type="button"
+                className={`vm-filter-pill ${filterCategory === String(cat.id) ? 'active' : ''}`}
+                onClick={() => setFilterCategory(String(cat.id))}
+              >
                 {cat.name}
-              </option>
+              </button>
             ))}
-          </select>
+          </div>
         </div>
 
         {loading ? (
-          <p style={{ color: '#9ca3af' }}>Loading videos...</p>
+          <div className="vm-empty">Loading your videos...</div>
         ) : filtered.length === 0 ? (
-          <p style={{ color: '#9ca3af' }}>No videos match your filter.</p>
+          <div className="vm-empty">
+            <Film size={32} />
+            <p>No videos found here yet.</p>
+            <button type="button" className="admin-btn admin-btn-primary" onClick={openCreate}>
+              Upload Your First Video
+            </button>
+          </div>
         ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Category</th>
-                  <th>Source</th>
-                  <th>Status</th>
-                  <th>Visibility</th>
-                  <th>Order</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((v) => (
-                  <tr key={v.id}>
-                    <td style={{ fontWeight: 600 }}>{v.name}</td>
-                    <td>{v.category?.name || `#${v.category_id}`}</td>
-                    <td>
-                      <span className="admin-pill gray">{v.provider === 'mp4' ? 'R2 / MP4' : v.provider}</span>
-                    </td>
-                    <td>
-                      <span
-                        className={`admin-pill ${v.status === 'ready'
-                          ? 'green'
-                          : v.status === 'failed'
-                            ? 'red'
-                            : 'amber'
-                          }`}
-                      >
-                        {v.status}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`admin-pill ${v.is_displayed ? 'green' : 'gray'}`}>
-                        {v.is_displayed ? 'Published' : 'Draft'}
-                      </span>
-                    </td>
-                    <td>{v.sort_order}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-secondary"
-                          onClick={() => openEdit(v)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-danger"
-                          onClick={() => handleDelete(v.id)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="vm-grid">
+            {filtered.map((v) => (
+              <article key={v.id} className="vm-card">
+                <div className="vm-card-media">
+                  {v.thumbnail_url ? (
+                    <img src={v.thumbnail_url} alt={v.name} className="vm-card-thumb" />
+                  ) : v.video_url ? (
+                    <video
+                      src={v.video_url}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="vm-card-thumb"
+                    />
+                  ) : (
+                    <div className="vm-card-placeholder">
+                      <Film size={28} />
+                    </div>
+                  )}
+                  <span className={`vm-status-badge ${v.is_displayed ? 'live' : 'draft'}`}>
+                    {v.is_displayed ? 'Live' : 'Hidden'}
+                  </span>
+                </div>
+
+                <div className="vm-card-body">
+                  <div className="vm-card-meta">
+                    <span>{v.category?.name || 'Uncategorized'}</span>
+                    <span>#{v.sort_order}</span>
+                  </div>
+                  <h3 className="vm-card-title" title={v.name}>
+                    {v.name}
+                  </h3>
+                  {v.description ? (
+                    <p className="vm-card-desc">{v.description}</p>
+                  ) : null}
+
+                  <div className="vm-card-actions">
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary vm-action-btn"
+                      onClick={() => openEdit(v)}
+                    >
+                      <Pencil size={14} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-danger vm-action-btn"
+                      onClick={() => handleDelete(v.id)}
+                    >
+                      <Trash2 size={14} />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </div>
 
       {modalOpen ? (
         <div className="admin-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="admin-modal">
-            <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '16px' }}>
-              {editingId ? 'Edit Video' : 'Upload Video to R2'}
-            </h2>
+          <div className="admin-modal vm-modal">
+            <div className="vm-modal-head">
+              <div>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: 800 }}>
+                  {editingId ? 'Edit Video Details' : 'Upload New Video'}
+                </h2>
+                <p style={{ fontSize: '0.82rem', color: '#9ca3af', marginTop: '2px' }}>
+                  Stored securely on your media server
+                </p>
+              </div>
+              <button
+                type="button"
+                className="vm-icon-close"
+                onClick={() => {
+                  void handleCancelUpload();
+                  setModalOpen(false);
+                }}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
             <form onSubmit={handleSave} className="admin-form-grid">
+              <div className="admin-field full">
+                <label>
+                  {editingId ? 'Replace Video File (optional)' : 'Choose Video File'}
+                </label>
+                <div
+                  className={`vm-dropzone ${isDragging ? 'dragging' : ''}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime,video/x-matroska"
+                    onChange={(e) => attachSelectedVideo(e.target.files?.[0] || null)}
+                    style={{ display: 'none' }}
+                  />
+                  <UploadCloud size={28} className="vm-drop-icon" />
+                  <div className="vm-drop-title">
+                    {videoFile
+                      ? videoFile.name
+                      : existingVideoUrl
+                        ? 'Current video is saved on server — drop a new file to replace it'
+                        : 'Drop your video here, or click to browse'}
+                  </div>
+                  <div className="vm-drop-hint">
+                    {videoFile
+                      ? `${formatBytes(videoFile.size)} — ready for fast server upload`
+                      : 'MP4, MOV, or WebM up to 2 GB'}
+                  </div>
+                </div>
+
+                {localPreviewUrl ? (
+                  <video
+                    src={localPreviewUrl}
+                    controls
+                    muted
+                    className="vm-preview-video"
+                  />
+                ) : null}
+
+                {uploadStats ? (
+                  <div className="vm-upload-panel">
+                    <div className="vm-upload-stats">
+                      <span>
+                        Uploading: <strong>{uploadStats.percent}%</strong> (
+                        {formatBytes(uploadStats.uploadedBytes)} /{' '}
+                        {formatBytes(uploadStats.totalBytes)})
+                      </span>
+                      <span>
+                        {formatBytes(uploadStats.speedBytesPerSec)}/s &middot;{' '}
+                        {uploadStats.etaSeconds}s left
+                      </span>
+                    </div>
+                    <div className="admin-progress">
+                      <div
+                        className="admin-progress-bar"
+                        style={{ width: `${uploadStats.percent}%` }}
+                      />
+                    </div>
+                    {saving ? (
+                      <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary"
+                          onClick={handlePauseResume}
+                        >
+                          {isPaused ? <Play size={14} /> : <Pause size={14} />}
+                          <span>{isPaused ? 'Resume' : 'Pause'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-danger"
+                          onClick={handleCancelUpload}
+                        >
+                          Cancel Upload
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
               <div className="admin-field">
-                <label>Title</label>
+                <label>Video Title</label>
                 <input
                   type="text"
                   className="admin-input"
+                  placeholder="e.g. Brand Commercial Reel"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -457,14 +597,14 @@ export function AdminVideoManager() {
               </div>
 
               <div className="admin-field">
-                <label>Category (from Supabase)</label>
+                <label>Category</label>
                 <select
                   className="admin-select"
                   value={categoryId}
                   onChange={(e) => setCategoryId(Number(e.target.value))}
                   required
                 >
-                  <option value="">Select category...</option>
+                  <option value="">Choose a category...</option>
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.name}
@@ -474,16 +614,17 @@ export function AdminVideoManager() {
               </div>
 
               <div className="admin-field">
-                <label>Source Type</label>
-                <select
-                  className="admin-select"
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value as VideoProvider)}
-                >
-                  <option value="mp4">Cloudflare R2 Direct (Fast Resumable)</option>
-                  <option value="youtube">YouTube</option>
-                  <option value="vimeo">Vimeo</option>
-                </select>
+                <label>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <ImageIcon size={14} /> Cover Image (optional)
+                  </span>
+                </label>
+                <input
+                  type="file"
+                  className="admin-input"
+                  accept="image/*"
+                  onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
+                />
               </div>
 
               <div className="admin-field">
@@ -496,174 +637,40 @@ export function AdminVideoManager() {
                 />
               </div>
 
-              {provider === 'mp4' ? (
-                <div className="admin-field full">
-                  <label>
-                    Resumable Multipart Video Uploader (R2 <code>videos/</code> bucket)
-                  </label>
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDragging(true);
-                    }}
-                    onDragLeave={() => setIsDragging(false)}
-                    onDrop={handleDrop}
-                    style={{
-                      border: `2px dashed ${isDragging ? '#f5f3ef' : 'rgba(255,255,255,0.2)'}`,
-                      borderRadius: '12px',
-                      padding: '18px',
-                      textAlign: 'center',
-                      background: isDragging ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.25)',
-                    }}
-                  >
-                    <input
-                      type="file"
-                      accept="video/mp4,video/webm,video/quicktime,video/x-matroska"
-                      onChange={(e) => attachSelectedVideo(e.target.files?.[0] || null)}
-                      style={{ marginBottom: '8px' }}
-                    />
-                    <div style={{ fontSize: '0.8rem', color: '#9ca3af' }}>
-                      {videoFile
-                        ? `Selected: ${videoFile.name} (${formatBytes(videoFile.size)})`
-                        : 'Drag & drop an MP4/WebM/MOV file here, or click to browse (up to 2 GB)'}
-                    </div>
-                  </div>
-
-                  {localPreviewUrl ? (
-                    <video
-                      src={localPreviewUrl}
-                      controls
-                      muted
-                      style={{
-                        width: '100%',
-                        maxHeight: '220px',
-                        borderRadius: '10px',
-                        marginTop: '10px',
-                        background: '#000',
-                      }}
-                    />
-                  ) : null}
-
-                  {uploadStats ? (
-                    <div style={{ marginTop: '10px' }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: '0.78rem',
-                          color: '#d1d5db',
-                        }}
-                      >
-                        <span>
-                          {uploadStats.percent}% ({formatBytes(uploadStats.uploadedBytes)} /{' '}
-                          {formatBytes(uploadStats.totalBytes)})
-                        </span>
-                        <span>
-                          {formatBytes(uploadStats.speedBytesPerSec)}/s &middot; ETA{' '}
-                          {uploadStats.etaSeconds}s &middot; Parts {uploadStats.completedParts}/
-                          {uploadStats.totalParts}
-                        </span>
-                      </div>
-                      <div className="admin-progress">
-                        <div
-                          className="admin-progress-bar"
-                          style={{ width: `${uploadStats.percent}%` }}
-                        />
-                      </div>
-                      {saving ? (
-                        <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                          <button
-                            type="button"
-                            className="admin-btn admin-btn-secondary"
-                            onClick={handlePauseResume}
-                          >
-                            {isPaused ? 'Resume Upload' : 'Pause Upload'}
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-btn admin-btn-danger"
-                            onClick={handleCancelUpload}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
               <div className="admin-field full">
-                <label>Video URL (auto-filled from R2 after upload, or paste URL)</label>
-                <input
-                  type="text"
-                  className="admin-input"
-                  value={videoUrl}
-                  onChange={(e) => setVideoUrl(e.target.value)}
-                  placeholder="https://pub-4c24e1ac52c44a3693eedccba8627446.r2.dev/videos/..."
-                />
-              </div>
-
-              <div className="admin-field">
-                <label>Upload Thumbnail to R2 (optional)</label>
-                <input
-                  type="file"
-                  className="admin-input"
-                  accept="image/*"
-                  onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
-                />
-              </div>
-
-              <div className="admin-field">
-                <label>Thumbnail URL (optional)</label>
-                <input
-                  type="text"
-                  className="admin-input"
-                  value={thumbnailUrl}
-                  onChange={(e) => setThumbnailUrl(e.target.value)}
-                />
-              </div>
-
-              <div className="admin-field full">
-                <label>Description</label>
+                <label>Short Description (optional)</label>
                 <textarea
                   className="admin-textarea"
-                  rows={3}
+                  rows={2}
+                  placeholder="Briefly describe this edit..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
 
               <div className="admin-field">
-                <label>Technologies (comma-separated)</label>
+                <label>Software Used</label>
                 <input
                   type="text"
                   className="admin-input"
+                  placeholder="Premiere Pro, After Effects"
                   value={technologyText}
                   onChange={(e) => setTechnologyText(e.target.value)}
                 />
               </div>
 
               <div className="admin-field" style={{ justifyContent: 'center' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <label className="vm-checkbox-label">
                   <input
                     type="checkbox"
                     checked={isDisplayed}
                     onChange={(e) => setIsDisplayed(e.target.checked)}
                   />
-                  <span>Publish on Public Work Page</span>
+                  <span>Show on public Work page</span>
                 </label>
               </div>
 
-              <div
-                className="admin-field full"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'row',
-                  justifyContent: 'flex-end',
-                  gap: '10px',
-                }}
-              >
+              <div className="admin-field full vm-modal-footer">
                 <button
                   type="button"
                   className="admin-btn admin-btn-secondary"
@@ -675,7 +682,11 @@ export function AdminVideoManager() {
                   Cancel
                 </button>
                 <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-                  {saving ? 'Uploading & Saving...' : 'Save Video'}
+                  {saving
+                    ? 'Uploading to Server...'
+                    : editingId
+                      ? 'Save Changes'
+                      : 'Upload & Save Video'}
                 </button>
               </div>
             </form>
@@ -683,56 +694,55 @@ export function AdminVideoManager() {
         </div>
       ) : null}
 
-      {r2ModalOpen ? (
+      {serverModalOpen ? (
         <div className="admin-modal-backdrop" role="dialog" aria-modal="true">
           <div className="admin-modal">
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '16px',
-              }}
-            >
-              <h2 style={{ fontSize: '1.15rem', fontWeight: 700 }}>
-                R2 Bucket: <code>videos/</code>
-              </h2>
+            <div className="vm-modal-head">
+              <div>
+                <h2 style={{ fontSize: '1.15rem', fontWeight: 800 }}>Server Video Library</h2>
+                <p style={{ fontSize: '0.8rem', color: '#9ca3af' }}>
+                  Pick any video already stored on your server to add it to a category
+                </p>
+              </div>
               <button
                 type="button"
-                className="admin-btn admin-btn-secondary"
-                onClick={() => setR2ModalOpen(false)}
+                className="vm-icon-close"
+                onClick={() => setServerModalOpen(false)}
+                aria-label="Close"
               >
-                Close
+                <X size={18} />
               </button>
             </div>
-            {loadingR2 ? (
-              <p style={{ color: '#9ca3af' }}>Loading objects from Cloudflare R2...</p>
-            ) : r2Items.length === 0 ? (
-              <p style={{ color: '#9ca3af' }}>
-                No video files in <code>videos/</code> yet. Use <strong>+ Upload Video</strong> to upload directly.
+            {loadingServer ? (
+              <p style={{ color: '#9ca3af', padding: '16px 0' }}>Loading server files...</p>
+            ) : serverItems.length === 0 ? (
+              <p style={{ color: '#9ca3af', padding: '16px 0' }}>
+                No videos are on the server yet. Click <strong>Upload Video</strong> to add your first one.
               </p>
             ) : (
               <div className="admin-table-wrap">
                 <table className="admin-table">
                   <thead>
                     <tr>
-                      <th>Object Key</th>
+                      <th>File Name</th>
                       <th>Size</th>
                       <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {r2Items.map((item) => (
+                    {serverItems.map((item) => (
                       <tr key={item.key}>
-                        <td style={{ fontSize: '0.82rem' }}>{item.key}</td>
+                        <td style={{ fontSize: '0.85rem', fontWeight: 600 }}>
+                          {item.key.split('/').pop() || item.key}
+                        </td>
                         <td>{formatBytes(item.size)}</td>
                         <td>
                           <button
                             type="button"
                             className="admin-btn admin-btn-primary"
-                            onClick={() => importFromR2(item)}
+                            onClick={() => importFromServer(item)}
                           >
-                            Link to Category
+                            Use This Video
                           </button>
                         </td>
                       </tr>
