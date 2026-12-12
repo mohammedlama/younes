@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Eye, EyeOff, ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import '../admin.css';
 
 export default function AdminLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -72,7 +74,14 @@ export default function AdminLoginPage() {
         return;
       }
 
-      router.push('/admin');
+      const params = new URLSearchParams(window.location.search);
+      const nextParam = params.get('next') || '';
+      const safeTarget =
+        nextParam.startsWith('/admin') && !nextParam.startsWith('//')
+          ? nextParam
+          : '/admin';
+
+      router.push(safeTarget);
       router.refresh();
     } catch {
       setError('Network error while signing in.');
@@ -82,57 +91,108 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div
-      className="admin-root"
-      style={{ alignItems: 'center', justifyContent: 'center', padding: '24px' }}
-    >
-      <div className="admin-card" style={{ width: '100%', maxWidth: '420px' }}>
-        <div className="admin-brand" style={{ paddingLeft: 0 }}>
-          <div className="admin-brand-badge">Y</div>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: '1rem' }}>YOUNES. CMS</div>
-            <div style={{ fontSize: '0.75rem', color: '#9ca3af' }}>Administrator Sign In</div>
+    <div className="login-stage">
+      <div className="login-backdrop-grid" aria-hidden="true" />
+      <div className="login-ambient-glow" aria-hidden="true" />
+
+      <div className="login-shell">
+        <div className="login-editorial-panel">
+          <div className="login-kicker">
+            <span className="login-live-dot" />
+            <span>YOUNES.STUDIO // CONTROL ROOM</span>
+          </div>
+
+          <h1 className="login-headline">
+            DIRECTOR&apos;S
+            <br />
+            CONSOLE
+          </h1>
+
+          <p className="login-subcopy">
+            Manage vertical reels in Cloudflare R2, update bilingual portfolio copy, and curate
+            featured productions without touching source code.
+          </p>
+
+          <div className="login-meta-strip">
+            <div className="login-meta-item">
+              <ShieldCheck size={16} />
+              <span>Signed HTTP-Only Session</span>
+            </div>
+            <div className="login-meta-item">
+              <Lock size={16} />
+              <span>R2 + Supabase Protected</span>
+            </div>
           </div>
         </div>
 
-        {error ? <div className="admin-toast error">{error}</div> : null}
-
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div className="admin-field">
-            <label htmlFor="admin-email">Email</label>
-            <input
-              id="admin-email"
-              type="email"
-              className="admin-input"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-            />
+        <div className="login-card">
+          <div className="login-card-header">
+            <div className="admin-brand-badge">Y</div>
+            <div>
+              <div className="login-card-title">Administrator Sign In</div>
+              <div className="login-card-subtitle">Enter your studio credentials to continue</div>
+            </div>
           </div>
 
-          <div className="admin-field">
-            <label htmlFor="admin-password">Password</label>
-            <input
-              id="admin-password"
-              type="password"
-              className="admin-input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete="current-password"
-            />
+          {error ? <div className="admin-toast error">{error}</div> : null}
+
+          <form onSubmit={handleSubmit} className="login-form">
+            <div className="admin-field">
+              <label htmlFor="admin-email">Email Address</label>
+              <input
+                id="admin-email"
+                type="email"
+                className="admin-input login-input"
+                placeholder="admin@admin.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+              />
+            </div>
+
+            <div className="admin-field">
+              <label htmlFor="admin-password">Password</label>
+              <div className="password-input-wrap">
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="admin-input login-input password-input"
+                  placeholder="••••••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className="password-toggle-btn"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </div>
+
+            {siteKey ? <div ref={turnstileRef} /> : null}
+
+            <button
+              type="submit"
+              className="admin-btn admin-btn-primary login-submit-btn"
+              disabled={loading}
+            >
+              {loading ? 'Authenticating...' : 'Enter Studio Dashboard'}
+            </button>
+          </form>
+
+          <div className="login-footer-link">
+            <Link href="/">
+              <ArrowLeft size={14} />
+              <span>Back to public portfolio</span>
+            </Link>
           </div>
-
-          {siteKey ? <div ref={turnstileRef} /> : null}
-
-          <button type="submit" className="admin-btn admin-btn-primary" disabled={loading}>
-            {loading ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
-
-        <div style={{ marginTop: '18px', textAlign: 'center', fontSize: '0.8rem', color: '#9ca3af' }}>
-          <Link href="/">&larr; Back to public portfolio</Link>
         </div>
       </div>
     </div>
