@@ -51,6 +51,12 @@ export default function AdminLoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (siteKey && !tokenRef.current) {
+      setError('Please complete the security verification check.');
+      return;
+    }
+
     setLoading(true);
 
     try {
