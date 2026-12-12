@@ -249,10 +249,10 @@ export async function handleProfilePut(userId: string, body: unknown) {
   const { contact_email, phone, ...profileFields } = parsed.data;
 
   const { data: profile, error: profileError } = await db
-    .from('profiles')
+    .from('users')
     .update(profileFields)
     .eq('id', userId)
-    .select('*')
+    .select('id, email, full_name, role, status, bio, avatar_url, location, professional_title, created_at, updated_at')
     .single();
 
   if (profileError) {

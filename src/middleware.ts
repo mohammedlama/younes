@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
+const ADMIN_SESSION_COOKIE = 'younes_admin_session';
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith('/admin') && pathname !== '/admin/login') {
-    const hasSessionCookie = request.cookies
-      .getAll()
-      .some((c) => c.name.startsWith('sb-') && c.name.includes('-auth-token'));
+    const hasSessionCookie = Boolean(request.cookies.get(ADMIN_SESSION_COOKIE)?.value);
 
     if (!hasSessionCookie) {
       const loginUrl = request.nextUrl.clone();

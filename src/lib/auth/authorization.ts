@@ -1,6 +1,7 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient, isSupabaseConfigured } from '@/lib/supabase/admin';
+import { ADMIN_SESSION_COOKIE, verifyAdminSessionToken } from '@/lib/auth/session';
 import type { Profile } from '@/types/database';
 
 export interface VerifiedAdmin {
@@ -10,46 +11,46 @@ export interface VerifiedAdmin {
 }
 
 /**
- * Verifies the authenticated Supabase user on the server using `getUser()`
- * (validates JWT against Supabase Auth server) and checks `profiles.role === 'admin'`
- * and `profiles.status === 'active'`.
+ * Verifies the signed HTTP-only admin session cookie against `public.users`
+ * on the server and ensures `role === 'admin'` and `status === 'active'`.
  */
 export async function getVerifiedAdmin(): Promise<VerifiedAdmin | null> {
-  if (!isSupabaseConfigured() || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+  if (!isSupabaseConfigured()) {
     return null;
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+    const cookieStore = await cookies();
+    const token = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
+    if (!token) {
+      return null;
+    }
 
-    if (authError || !user) {
+    const session = verifyAdminSessionToken(token);
+    if (!session) {
       return null;
     }
 
     const adminDb = createSupabaseAdminClient();
-    const { data: profile, error: profileError } = await adminDb
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
+    const { data: user, error } = await adminDb
+      .from('users')
+      .select('id, email, full_name, role, status, bio, avatar_url, location, professional_title, created_at, updated_at')
+      .eq('id', session.sub)
       .maybeSingle();
 
-    if (profileError || !profile) {
+    if (error || !user) {
       return null;
     }
 
-    const typedProfile = profile as Profile;
-    if (typedProfile.role !== 'admin' || typedProfile.status !== 'active') {
+    const typedUser = user as Profile;
+    if (typedUser.role !== 'admin' || typedUser.status !== 'active') {
       return null;
     }
 
     return {
-      userId: user.id,
-      email: user.email || typedProfile.email,
-      profile: typedProfile,
+      userId: typedUser.id,
+      email: typedUser.email,
+      profile: typedUser,
     };
   } catch {
     return null;
