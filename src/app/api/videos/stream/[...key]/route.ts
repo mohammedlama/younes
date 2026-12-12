@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAdminApi } from '@/lib/auth/authorization';
 import {
   getR2ObjectStream,
   isR2Configured,
@@ -8,16 +9,19 @@ import {
 export const runtime = 'nodejs';
 
 /**
- * Self-hosted HTTP Range (206 Partial Content) video streamer backed by Cloudflare R2.
- * Supports seeking, progressive chunk buffering, and zero paid streaming fees.
+ * Admin-only R2 video streamer for managing/previewing original files.
+ * Public visitors must use short-lived signed URLs via `/api/videos/play/[id]`.
  */
 export async function GET(
   request: Request,
   context: { params: Promise<{ key: string[] }> }
 ) {
+  const auth = await requireAdminApi();
+  if (!auth.ok) return auth.response;
+
   if (!isR2Configured()) {
     return NextResponse.json(
-      { ok: false, error: 'R2 storage is not configured.' },
+      { ok: false, error: 'Video storage is not configured.' },
       { status: 500 }
     );
   }
@@ -44,7 +48,9 @@ export async function GET(
     const headers = new Headers();
     headers.set('Content-Type', s3Response.ContentType || 'video/mp4');
     headers.set('Accept-Ranges', 'bytes');
-    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    headers.set('Content-Disposition', 'inline');
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Cache-Control', 'private, no-store');
 
     if (s3Response.ContentLength !== undefined) {
       headers.set('Content-Length', String(s3Response.ContentLength));
@@ -57,12 +63,9 @@ export async function GET(
       status: range && s3Response.ContentRange ? 206 : 200,
       headers,
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
-      {
-        ok: false,
-        error: error instanceof Error ? error.message : 'Video stream failed.',
-      },
+      { ok: false, error: 'Video stream failed.' },
       { status: 500 }
     );
   }

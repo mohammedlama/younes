@@ -1,6 +1,10 @@
 import { createSupabaseAdminClient, isSupabaseConfigured } from '@/lib/supabase/admin';
 import { buildStreamPlaybackUrls } from '@/lib/cloudflare/stream';
 import { getDictionary, type Locale } from '@/lib/i18n';
+import {
+  buildSignedVideoPlayUrl,
+  extractR2VideoObjectKey,
+} from '@/lib/security/video-token';
 import type {
   DocumentRecord,
   FeaturedProject,
@@ -184,17 +188,21 @@ function getFallbackTestimonial(locale: Locale): Testimonial {
 }
 
 function enrichVideoForPlayback(video: Video, locale: Locale): Video {
-  const base =
-    video.provider === 'cloudflare_stream' && video.stream_uid
-      ? (() => {
-          const urls = buildStreamPlaybackUrls(video.stream_uid);
-          return {
-            ...video,
-            video_url: urls.hlsUrl,
-            thumbnail_url: video.thumbnail_url || urls.thumbnailUrl,
-          };
-        })()
-      : video;
+  let base = video;
+
+  if (video.provider === 'cloudflare_stream' && video.stream_uid) {
+    const urls = buildStreamPlaybackUrls(video.stream_uid);
+    base = {
+      ...video,
+      video_url: urls.hlsUrl,
+      thumbnail_url: video.thumbnail_url || urls.thumbnailUrl,
+    };
+  } else if (video.provider === 'mp4' && extractR2VideoObjectKey(video.video_url || '')) {
+    base = {
+      ...video,
+      video_url: buildSignedVideoPlayUrl(video.id),
+    };
+  }
 
   if (locale === 'ar') {
     return {

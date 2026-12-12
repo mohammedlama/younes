@@ -14,6 +14,11 @@ import {
 } from '@/lib/cloudflare/r2';
 import { createSignedStreamToken } from '@/lib/cloudflare/stream';
 import { getDictionary, getDirection, normalizeLocale } from '@/lib/i18n';
+import {
+  extractR2VideoObjectKey,
+  signVideoPlaybackToken,
+  verifyVideoPlaybackToken,
+} from '@/lib/security/video-token';
 
 describe('Validation Schemas', () => {
   it('validates contact form payload and rejects invalid email', () => {
@@ -143,5 +148,32 @@ describe('Bilingual Localization (EN / AR)', () => {
       });
 
     expect(collectKeys(ar)).toEqual(collectKeys(en));
+  });
+});
+
+describe('Signed Video Playback Protection', () => {
+  it('verifies valid tokens and rejects tampered or expired tokens', () => {
+    process.env.VIDEO_SIGNING_SECRET = 'test-signing-secret-32-chars-minimum';
+    const { exp, sig } = signVideoPlaybackToken(42, 60);
+
+    expect(verifyVideoPlaybackToken(42, String(exp), sig)).toBe(true);
+    expect(verifyVideoPlaybackToken(43, String(exp), sig)).toBe(false);
+    expect(verifyVideoPlaybackToken(42, String(exp - 120), sig)).toBe(false);
+    expect(verifyVideoPlaybackToken(42, String(Math.floor(Date.now() / 1000) - 10), sig)).toBe(false);
+    expect(verifyVideoPlaybackToken(42, String(exp), 'tampered')).toBe(false);
+  });
+
+  it('extracts safe R2 object keys and rejects non-R2 or traversal paths', () => {
+    expect(
+      extractR2VideoObjectKey('https://pub-4c24e1ac52c44a3693eedccba8627446.r2.dev/videos/v21.mp4')
+    ).toBe('videos/v21.mp4');
+    expect(extractR2VideoObjectKey('/api/videos/stream/videos/reel-01.mp4')).toBe(
+      'videos/reel-01.mp4'
+    );
+    expect(extractR2VideoObjectKey('https://youtube.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(extractR2VideoObjectKey('/api/videos/stream/videos/../../etc/passwd')).toBeNull();
+    expect(
+      extractR2VideoObjectKey('https://pub-4c24e1ac52c44a3693eedccba8627446.r2.dev/documents/secret.pdf')
+    ).toBeNull();
   });
 });

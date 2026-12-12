@@ -114,8 +114,30 @@ export function FeaturedProjectsSection({
                     loop
                     muted
                     playsInline
+                    controlsList="nodownload noplaybackrate"
+                    disablePictureInPicture
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
                   />
                 ) : null}
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    bottom: '10px',
+                    right: '12px',
+                    fontSize: '0.65rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.12em',
+                    color: 'rgba(255,255,255,0.4)',
+                    textShadow: '0 1px 4px rgba(0,0,0,0.6)',
+                    pointerEvents: 'none',
+                    userSelect: 'none',
+                    zIndex: 2,
+                  }}
+                >
+                  YOUNES.
+                </span>
               </div>
               <div className="reel-info">
                 <h3>{title}</h3>

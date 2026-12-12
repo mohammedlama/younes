@@ -143,9 +143,30 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
             controls
             playsInline
             preload="metadata"
-            controlsList="nodownload"
+            controlsList="nodownload noplaybackrate"
+            disablePictureInPicture
+            draggable={false}
+            onContextMenu={(e) => e.preventDefault()}
           />
         )}
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            bottom: '12px',
+            right: '12px',
+            fontSize: '0.68rem',
+            fontWeight: 800,
+            letterSpacing: '0.12em',
+            color: 'rgba(255,255,255,0.42)',
+            textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+            pointerEvents: 'none',
+            userSelect: 'none',
+            zIndex: 3,
+          }}
+        >
+          YOUNES.
+        </span>
       </div>
       <div className="reel-card-caption">{video.name}</div>
     </article>

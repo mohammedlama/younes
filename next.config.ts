@@ -15,10 +15,6 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'videodelivery.net',
       },
-      {
-        protocol: 'https',
-        hostname: 'raw.githubusercontent.com',
-      },
     ],
   },
   async headers() {
@@ -45,7 +41,6 @@ const nextConfig: NextConfig = {
       'blob:',
       'https://*.cloudflarestream.com',
       'https://videodelivery.net',
-      'https://raw.githubusercontent.com',
       'https://*.r2.dev',
       r2Base,
       streamDomain,
@@ -76,6 +71,14 @@ const nextConfig: NextConfig = {
           {
             key: 'Strict-Transport-Security',
             value: 'max-age=63072000; includeSubDomains; preload',
+          },
+          {
+            key: 'Cross-Origin-Opener-Policy',
+            value: 'same-origin',
+          },
+          {
+            key: 'X-Permitted-Cross-Domain-Policies',
+            value: 'none',
           },
           {
             key: 'Content-Security-Policy',
