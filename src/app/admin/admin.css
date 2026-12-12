@@ -481,7 +481,17 @@
   padding: 12px 14px;
   background: #090a0d;
   border-color: rgba(255, 255, 255, 0.14);
+  color: #f5f3ef;
+  color-scheme: dark;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.login-input:-webkit-autofill,
+.login-input:-webkit-autofill:hover,
+.login-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f5f3ef;
+  -webkit-box-shadow: 0 0 0 1000px #090a0d inset;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 .login-input:focus {
