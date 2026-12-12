@@ -1,0 +1,115 @@
+{
+  "common": {
+    "brand": "YOUNES.",
+    "studioTitle": "YOUNES.STUDIO",
+    "studioActive": "STUDIO ACTIVE",
+    "toggleTheme": "Toggle Theme",
+    "switchLanguage": "Switch Language",
+    "loading": "Loading...",
+    "backHome": "Back to Home",
+    "playVideo": "Play video",
+    "draft": "Draft",
+    "published": "Published"
+  },
+  "navigation": {
+    "home": "HOME",
+    "homeSub": "TOP",
+    "about": "ABOUT",
+    "aboutSub": "DIRECTOR",
+    "process": "PROCESS",
+    "processSub": "WORKFLOW",
+    "work": "WORK",
+    "workSub": "PRODUCTIONS",
+    "contact": "CONTACT"
+  },
+  "home": {
+    "heroLabel": "MOTION GRAPHICS DESIGNER",
+    "heroTitle": "VIDEO\nEDITOR",
+    "biography": "I am a Creative Video Editor & Motion Graphics Designer with two years of experience. I collaborate with multiple clients to bring a wide range of stories to life, where my creativity meets precision.",
+    "highlightPhrase": "where my creativity meets precision",
+    "expertiseOneTitle": "STORY DRIVEN EDITS",
+    "expertiseOneDescription": "Supporting story telling with clean pacing, emotion, and a cinematic rhythm that keeps every scene moving.",
+    "expertiseTwoTitle": "MOTION GRAPHICS",
+    "expertiseTwoDescription": "Professional motion graphics, polished visuals, and VFX touches that elevate the final video.",
+    "primaryCta": "Initiate Project",
+    "secondaryCta": "CV",
+    "stats": {
+      "minutes": "MINUTES OF\nCONTENT EDITED",
+      "satisfaction": "DIRECTOR\nSATISFACTION",
+      "commercials": "COMMERCIALS\nDELIVERED",
+      "views": "VIEWS GENERATED\nFOR CLIENTS"
+    },
+    "linkedin": "LINKEDIN",
+    "youtube": "YOUTUBE",
+    "instagram": "INSTAGRAM",
+    "narrativeEyebrow": "EXPERTISE & MAGIC",
+    "narrativeTitle": "NARRATIVE\nPRECISION",
+    "narrativeDescription": "Editing is where the story truly begins. I specialize in finding the soul of a project within the raw footage, crafting experiences that resonate long after the screen goes black.",
+    "narrativeCta": "EXPLORE FULL SHOWREEL",
+    "workTeaserTitle": "TAKE A LOOK AT\nMY WORK",
+    "workTeaserSubtitle": "A curated selection of edits, motion pieces, and campaigns I've brought to life.",
+    "workTeaserCta": "Explore Full Showreel",
+    "featuredFallbackCategory": "VIDEO EDITING",
+    "featured1Title": "Editing is an art and editors are artists.",
+    "featured1Category": "VIDEO EDITING",
+    "featured2Title": "Exploring the timeless story of tea in a minimal edit.",
+    "featured2Category": "MOTION GRAPHICS",
+    "testimonialQuote": "\"I have an incredible eye for narrative rhythm. I don't just edit video; I breathe life into the story.\"",
+    "testimonialAuthor": "YOUNES MAMMERI",
+    "testimonialRole": "DIRECTOR & EDITOR"
+  },
+  "about": {
+    "title": "ABOUT",
+    "eyebrow": "EXPERTISE & MAGIC",
+    "skillsEyebrow": "TOOLS & CAPABILITIES",
+    "skillsTitle": "SKILLS",
+    "proficiency": "Proficiency"
+  },
+  "process": {
+    "eyebrow": "WORKFLOW",
+    "title": "CREATIVE PROCESS",
+    "cta": "Explore Full Showreel"
+  },
+  "work": {
+    "pageTitle": "Work | MAMMERI Younes",
+    "title": "VERTICAL\nREELS",
+    "intro": "Organized reel sets in 9:16 format, grouped by theme and laid out three across on desktop.",
+    "empty": "No published reels are available yet.",
+    "loading": "Loading reels...",
+    "categories": {
+      "freelancing": "Freelancing",
+      "business": "Business",
+      "learning": "Learning",
+      "high-school-education": "High School Education"
+    }
+  },
+  "contact": {
+    "titleLine1": "START A",
+    "titleLine2": "Dialogue",
+    "pill": "Today",
+    "namePlaceholder": "Your Name",
+    "emailPlaceholder": "Your Email",
+    "messagePlaceholder": "Project Details",
+    "submit": "Send Message",
+    "sending": "Sending..."
+  },
+  "footer": {
+    "privacy": "Privacy Policy",
+    "terms": "Terms of Service"
+  },
+  "legal": {
+    "privacyTitle": "Privacy Policy",
+    "privacyDefault": "We only collect the name, email address, and project details you voluntarily submit through the contact form in order to respond to your inquiry.",
+    "termsTitle": "Terms of Service",
+    "termsDefault": "All motion graphics, video edits, and portfolio materials displayed on this website are the intellectual property of MAMMERI Younes unless otherwise stated."
+  },
+  "validation": {
+    "sendingMessage": "Sending your message...",
+    "successMessage": "Message sent successfully.",
+    "errorGeneric": "Failed to send message. Please try again.",
+    "networkError": "Network error. Please try again.",
+    "nameRequired": "Please enter your name.",
+    "emailInvalid": "Please enter a valid email address.",
+    "messageRequired": "Please enter your project details."
+  }
+}

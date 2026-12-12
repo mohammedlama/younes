@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Work | MAMMERI Younes</title>
+    <meta name="description" content="Selected edits, motion pieces, and campaigns by MAMMERI Younes.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+
+    <!-- Lenis for Smooth Scrolling -->
+    <script src="https://cdn.jsdelivr.net/gh/studio-freight/lenis@1.0.19/bundled/lenis.min.js"></script>
+</head>
+<body>
+
+    <!-- Shared SVG Definitions for Film Strips -->
+    <svg style="width:0;height:0;position:absolute;" aria-hidden="true" focusable="false">
+        <defs>
+            <mask id="film-hole-mask">
+                <rect width="100" height="80" fill="white" />
+                <rect x="5" y="5" width="10" height="15" fill="black" rx="2" />
+                <rect x="5" y="25" width="10" height="15" fill="black" rx="2" />
+                <rect x="5" y="45" width="10" height="15" fill="black" rx="2" />
+                <rect x="5" y="65" width="10" height="15" fill="black" rx="2" />
+                <rect x="85" y="5" width="10" height="15" fill="black" rx="2" />
+                <rect x="85" y="25" width="10" height="15" fill="black" rx="2" />
+                <rect x="85" y="45" width="10" height="15" fill="black" rx="2" />
+                <rect x="85" y="65" width="10" height="15" fill="black" rx="2" />
+            </mask>
+            <pattern id="film-pattern" width="100" height="80" patternUnits="userSpaceOnUse">
+                <rect width="100" height="80" fill="#3A1412" mask="url(#film-hole-mask)" />
+                <rect x="22" y="5" width="56" height="70" fill="#180706" rx="3" />
+            </pattern>
+            <pattern id="film-pattern-negative" width="100" height="80" patternUnits="userSpaceOnUse">
+                <rect width="100" height="80" fill="#8C3A21" mask="url(#film-hole-mask)" />
+                <rect x="22" y="5" width="56" height="70" fill="#3A1208" rx="3" />
+                <text x="50" y="45" font-family="monospace" font-size="10" fill="#D38A4F" text-anchor="middle" transform="rotate(-90 50 40)" opacity="0.5">35MM</text>
+            </pattern>
+        </defs>
+    </svg>
+
+    <!-- NAVIGATION -->
+    <header class="navbar">
+        <div class="nav-container">
+            <div class="logo-wrapper">
+                <a href="index.html" style="display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none;">
+                    <div class="logo-icon">Y</div>
+                    <div class="logo-text">YOUNES.</div>
+                </a>
+            </div>
+            <nav class="nav-links">
+                <a href="index.html#home" class="nav-item">
+                    <span class="nav-title">HOME</span>
+                    <span class="nav-subtitle">TOP</span>
+                </a>
+                <a href="index.html#about" class="nav-item">
+                    <span class="nav-title">ABOUT</span>
+                    <span class="nav-subtitle">DIRECTOR</span>
+                </a>
+                <a href="index.html#process" class="nav-item">
+                    <span class="nav-title">PROCESS</span>
+                    <span class="nav-subtitle">WORKFLOW</span>
+                </a>
+                <a href="work.html" class="nav-item active">
+                    <span class="nav-title">WORK</span>
+                    <span class="nav-subtitle">PRODUCTIONS</span>
+                </a>
+            </nav>
+            <div class="nav-actions">
+                <button class="theme-toggle" id="theme-toggle" aria-label="Toggle Theme">
+                    <svg class="moon-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                    <svg class="sun-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" style="display: none;"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="mobile-scrim"></div>
+
+    <!-- DEDICATED WORK SECTION -->
+    <section class="reels full-page work-reels" id="work">
+        <!-- Film Strip Background for Reels -->
+        <svg class="film-strip film-strip-reels parallax-strip" data-speed="0.1" viewBox="0 0 100 800" preserveAspectRatio="none">
+            <rect width="100" height="800" fill="url(#film-pattern-negative)" />
+        </svg>
+
+        <div class="reels-header fade-up">
+            <h2 class="section-title center">VERTICAL<br>REELS</h2>
+            <p class="reels-intro">Organized reel sets in 9:16 format, grouped by theme and laid out three across on desktop.</p>
+        </div>
+        <div class="reel-groups">
+            <section class="reel-group fade-up">
+                <div class="reel-group-header">
+                    <h3>Freelancing</h3>
+                    <span>v21, v22, v23</span>
+                </div>
+                <div class="reel-row">
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v21.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v21.mp4</div>
+                    </article>
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v22.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v22.mp4</div>
+                    </article>
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/V23.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">V23.mp4</div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="reel-group fade-up delay-1">
+                <div class="reel-group-header">
+                    <h3>Business</h3>
+                    <span>v11 (2), v12, v13</span>
+                </div>
+                <div class="reel-row">
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v11%20(2).mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v11 (2).mp4</div>
+                    </article>
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v12.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v12.mp4</div>
+                    </article>
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v13.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v13.mp4</div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="reel-group fade-up delay-2">
+                <div class="reel-group-header">
+                    <h3>Learning</h3>
+                    <span>v31, v32, v33</span>
+                </div>
+                <div class="reel-row">
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v31.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v31.mp4</div>
+                    </article>
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v32.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v32.mp4</div>
+                    </article>
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v33.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v33.mp4</div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="reel-group fade-up delay-3">
+                <div class="reel-group-header">
+                    <h3>High School Education</h3>
+                    <span>v1, v2, v3</span>
+                </div>
+                <div class="reel-row">
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v1.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v1.mp4</div>
+                    </article>
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v2.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v2.mp4</div>
+                    </article>
+                    <article class="reel-card">
+                        <video data-src-mp4="vedios/v3.mp4" controls preload="metadata"></video>
+                        <div class="reel-card-caption">v3.mp4</div>
+                    </article>
+                </div>
+            </section>
+        </div>
+    </section>
+
+    <!-- LIGHTBOX MODAL -->
+    <div id="lightbox" class="lightbox">
+        <div class="lightbox-overlay"></div>
+        <button class="lightbox-close" aria-label="Close Modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+        <div class="lightbox-content-wrapper">
+            <div class="lightbox-content">
+                <!-- Video player injected here by JS -->
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <div class="footer-content">
+            <div class="logo-text small">YOUNES. &copy; 2026</div>
+            <div class="footer-links">
+                <a href="#">Privacy Policy</a>
+                <a href="#">Terms of Service</a>
+            </div>
+            <div class="footer-socials">
+                <a href="https://www.linkedin.com/in/younes-mammeri-8a32aa353/?skipRedirect=true" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
+                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect x="2" y="9" width="4" height="12"></rect><circle cx="4" cy="4" r="2"></circle></svg>
+                </a>
+                <a href="https://www.instagram.com/nex_edits12/" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
+                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+                </a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>

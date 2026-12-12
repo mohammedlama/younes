@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import {
+  categorySchema,
+  contactSchema,
+  documentSchema,
+  videoSchema,
+} from '@/lib/validation/schemas';
+import {
+  generateSafeObjectKey,
+  isValidObjectKey,
+  validateUploadRequest,
+} from '@/lib/cloudflare/r2';
+import { createSignedStreamToken } from '@/lib/cloudflare/stream';
+import { getDictionary, getDirection, normalizeLocale } from '@/lib/i18n';
+
+describe('Validation Schemas', () => {
+  it('validates contact form payload and rejects invalid email', () => {
+    const valid = contactSchema.safeParse({
+      name: 'Client Name',
+      email: 'client@example.com',
+      message: 'Need a 9:16 commercial reel edit.',
+    });
+    expect(valid.success).toBe(true);
+
+    const invalid = contactSchema.safeParse({
+      name: 'Client',
+      email: 'not-an-email',
+      message: 'Hello',
+    });
+    expect(invalid.success).toBe(false);
+  });
+
+  it('enforces lowercase hyphenated category slugs', () => {
+    expect(
+      categorySchema.safeParse({
+        name: 'Motion Graphics',
+        slug: 'motion-graphics',
+      }).success
+    ).toBe(true);
+
+    expect(
+      categorySchema.safeParse({
+        name: 'Bad Slug',
+        slug: 'Bad Slug!',
+      }).success
+    ).toBe(false);
+  });
+
+  it('restricts document types to cv, certificate, diploma, other', () => {
+    expect(
+      documentSchema.safeParse({
+        name: 'CV',
+        document_type: 'cv',
+        object_key: 'documents/123-cv.pdf',
+      }).success
+    ).toBe(true);
+
+    expect(
+      documentSchema.safeParse({
+        name: 'Invalid',
+        document_type: 'executable',
+        object_key: 'documents/123.exe',
+      }).success
+    ).toBe(false);
+  });
+
+  it('validates allowed video providers', () => {
+    expect(
+      videoSchema.safeParse({
+        category_id: 1,
+        name: 'Reel 1',
+        provider: 'cloudflare_stream',
+        stream_uid: 'abc123',
+      }).success
+    ).toBe(true);
+
+    expect(
+      videoSchema.safeParse({
+        category_id: 1,
+        name: 'Reel 1',
+        provider: 'unknown_provider',
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe('Cloudflare R2 Upload Security', () => {
+  it('generates safe object keys and rejects path traversal', () => {
+    const key = generateSafeObjectKey('documents', '../../My CV (2026).pdf');
+    expect(key.startsWith('documents/')).toBe(true);
+    expect(isValidObjectKey(key)).toBe(true);
+    expect(isValidObjectKey('videos/reel-01.mp4')).toBe(true);
+    expect(isValidObjectKey('../etc/passwd')).toBe(false);
+    expect(isValidObjectKey('documents/../../secret.pdf')).toBe(false);
+  });
+
+  it('rejects unsupported MIME types and oversized files', () => {
+    expect(() => validateUploadRequest('portraits', 'application/x-msdownload', 1024)).toThrow();
+    expect(() => validateUploadRequest('portraits', 'image/png', 50 * 1024 * 1024)).toThrow();
+    expect(() => validateUploadRequest('documents', 'application/pdf', 1024 * 1024)).not.toThrow();
+  });
+});
+
+describe('Cloudflare Stream Playback', () => {
+  it('falls back to raw UID when signing keys are not configured', () => {
+    delete process.env.CLOUDFLARE_STREAM_SIGNING_KEY_ID;
+    delete process.env.CLOUDFLARE_STREAM_SIGNING_KEY_PEM;
+    expect(createSignedStreamToken('video-uid-123')).toBe('video-uid-123');
+  });
+});
+
+describe('Supabase No-RLS Schema Invariant', () => {
+  it('migration contains zero RLS policies and revokes anon/authenticated grants', () => {
+    const sqlPath = path.resolve(process.cwd(), 'supabase/migrations/001_initial_schema.sql');
+    const sql = fs.readFileSync(sqlPath, 'utf8');
+    expect(sql.toUpperCase()).not.toContain('ENABLE ROW LEVEL SECURITY');
+    expect(sql.toUpperCase()).not.toContain('CREATE POLICY');
+    expect(sql).toContain('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated');
+  });
+});
+
+describe('Bilingual Localization (EN / AR)', () => {
+  it('normalizes locales and returns proper LTR/RTL directions', () => {
+    expect(normalizeLocale('ar')).toBe('ar');
+    expect(normalizeLocale('en')).toBe('en');
+    expect(normalizeLocale('fr')).toBe('en');
+    expect(getDirection('en')).toBe('ltr');
+    expect(getDirection('ar')).toBe('rtl');
+  });
+
+  it('has matching top-level and nested keys in en.json and ar.json', () => {
+    const en = getDictionary('en');
+    const ar = getDictionary('ar');
+
+    const collectKeys = (obj: Record<string, unknown>, prefix = ''): string[] =>
+      Object.entries(obj).flatMap(([k, v]) => {
+        const keyPath = prefix ? `${prefix}.${k}` : k;
+        return v && typeof v === 'object' && !Array.isArray(v)
+          ? collectKeys(v as Record<string, unknown>, keyPath)
+          : [keyPath];
+      });
+
+    expect(collectKeys(ar)).toEqual(collectKeys(en));
+  });
+});
