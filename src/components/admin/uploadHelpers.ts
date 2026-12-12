@@ -52,6 +52,7 @@ export interface ResumableUploadStats {
   etaSeconds: number;
   completedParts: number;
   totalParts: number;
+  status: 'uploading' | 'processing' | 'completed' | 'paused' | 'failed';
 }
 
 export interface ResumableUploadController {
@@ -89,21 +90,40 @@ export function startResumableVideoUpload(
 
   const run = async (): Promise<{ objectKey: string; publicUrl: string }> => {
     const startTime = Date.now();
+    let lastSampleTime = startTime;
+    let lastSampleBytes = 0;
+    let emaSpeed = 0;
+
+    const computeMovingSpeed = (uploadedBytes: number): { speed: number; eta: number } => {
+      const now = Date.now();
+      const dt = (now - lastSampleTime) / 1000;
+      const dBytes = uploadedBytes - lastSampleBytes;
+      if (dt >= 0.25 && dBytes >= 0) {
+        const instantSpeed = dBytes / dt;
+        emaSpeed = emaSpeed === 0 ? instantSpeed : emaSpeed * 0.72 + instantSpeed * 0.28;
+        lastSampleTime = now;
+        lastSampleBytes = uploadedBytes;
+      }
+      const speed = emaSpeed > 0 ? emaSpeed : uploadedBytes / Math.max(0.2, (now - lastSampleTime) / 1000);
+      const remaining = Math.max(0, file.size - uploadedBytes);
+      const eta = speed > 0 ? Math.max(0, Math.round(remaining / speed)) : 0;
+      return { speed, eta };
+    };
 
     // Fast path for small clips <= 8 MB
     if (file.size <= 8 * 1024 * 1024) {
       const res = await uploadFileToR2(file, 'videos', (pct) => {
         const uploaded = Math.round((pct / 100) * file.size);
-        const elapsed = Math.max(0.2, (Date.now() - startTime) / 1000);
-        const speed = uploaded / elapsed;
+        const { speed, eta } = computeMovingSpeed(uploaded);
         onStats({
           percent: pct,
           uploadedBytes: uploaded,
           totalBytes: file.size,
           speedBytesPerSec: speed,
-          etaSeconds: speed > 0 ? Math.max(0, Math.round((file.size - uploaded) / speed)) : 0,
+          etaSeconds: eta,
           completedParts: pct === 100 ? 1 : 0,
           totalParts: 1,
+          status: pct === 100 ? 'processing' : 'uploading',
         });
       });
       return res;
@@ -133,23 +153,21 @@ export function startResumableVideoUpload(
     const completedParts: { PartNumber: number; ETag: string }[] = [];
     let nextPartIndex = 0;
 
-    const emitProgress = () => {
+    const emitProgress = (overrideStatus?: ResumableUploadStats['status']) => {
       const uploadedBytes = partLoadedBytes.reduce((sum, n) => sum + n, 0);
-      const elapsed = Math.max(0.2, (Date.now() - startTime) / 1000);
-      const speedBytesPerSec = uploadedBytes / elapsed;
-      const etaSeconds =
-        speedBytesPerSec > 0
-          ? Math.max(0, Math.round((file.size - uploadedBytes) / speedBytesPerSec))
-          : 0;
+      const { speed, eta } = computeMovingSpeed(uploadedBytes);
 
       onStats({
-        percent: Math.min(99, Math.round((uploadedBytes / file.size) * 100)),
+        percent: overrideStatus === 'processing' || overrideStatus === 'completed'
+          ? 100
+          : Math.min(99, Math.round((uploadedBytes / file.size) * 100)),
         uploadedBytes,
         totalBytes: file.size,
-        speedBytesPerSec,
-        etaSeconds,
+        speedBytesPerSec: speed,
+        etaSeconds: eta,
         completedParts: completedParts.length,
         totalParts,
+        status: overrideStatus || (paused ? 'paused' : 'uploading'),
       });
     };
 
@@ -242,6 +260,8 @@ export function startResumableVideoUpload(
 
     if (aborted) throw new Error('Upload cancelled');
 
+    emitProgress('processing');
+
     const completeRes = await fetch('/api/uploads/multipart', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -265,6 +285,7 @@ export function startResumableVideoUpload(
       etaSeconds: 0,
       completedParts: totalParts,
       totalParts,
+      status: 'completed',
     });
 
     return {

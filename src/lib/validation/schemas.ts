@@ -36,14 +36,9 @@ export const heroSettingsSchema = z.object({
   expertise_two_description: z.string().trim().min(1).max(500),
   portrait_url: z.string().trim().max(500),
   cv_object_key: z.string().trim().max(300).default(''),
-  hero_primary_cta_text: z.string().trim().min(1).max(80),
-  hero_primary_cta_href: z.string().trim().min(1).max(300),
-  hero_secondary_cta_text: z.string().trim().min(1).max(80),
-  narrative_eyebrow: z.string().trim().max(120).optional(),
+  hero_primary_cta_href: z.string().trim().min(1).max(300).default('#studio'),
   narrative_title: z.string().trim().max(120).optional(),
   narrative_description: z.string().trim().max(1000).optional(),
-  narrative_cta_text: z.string().trim().max(80).optional(),
-  narrative_cta_href: z.string().trim().max(300).optional(),
 });
 
 export const statisticSchema = z.object({

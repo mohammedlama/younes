@@ -1,5 +1,5 @@
-import { AdminDocumentManager } from '@/components/admin/AdminDocumentManager';
+import { redirect } from 'next/navigation';
 
-export default function AdminDocumentsPage() {
-  return <AdminDocumentManager />;
+export default function RemovedDocumentsPage() {
+  redirect('/admin');
 }

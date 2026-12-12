@@ -16,14 +16,9 @@ export default function AdminHeroPage() {
     expertise_two_description: '',
     portrait_url: '',
     cv_object_key: '',
-    hero_primary_cta_text: 'Initiate Project',
     hero_primary_cta_href: '#studio',
-    hero_secondary_cta_text: 'CV',
-    narrative_eyebrow: '',
     narrative_title: '',
     narrative_description: '',
-    narrative_cta_text: '',
-    narrative_cta_href: '/work',
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -34,7 +29,23 @@ export default function AdminHeroPage() {
       .then((r) => r.json())
       .then((data) => {
         if (data.settings) {
-          setForm((prev) => ({ ...prev, ...data.settings }));
+          const s = data.settings;
+          setForm({
+            owner_name: s.owner_name ?? 'YOUNES.',
+            hero_label: s.hero_label ?? '',
+            hero_title: s.hero_title ?? '',
+            hero_subtitle: s.hero_subtitle ?? '',
+            biography: s.biography ?? '',
+            expertise_one_title: s.expertise_one_title ?? '',
+            expertise_one_description: s.expertise_one_description ?? '',
+            expertise_two_title: s.expertise_two_title ?? '',
+            expertise_two_description: s.expertise_two_description ?? '',
+            portrait_url: s.portrait_url ?? '',
+            cv_object_key: s.cv_object_key ?? '',
+            hero_primary_cta_href: s.hero_primary_cta_href ?? '#studio',
+            narrative_title: s.narrative_title ?? '',
+            narrative_description: s.narrative_description ?? '',
+          });
         }
       })
       .finally(() => setLoading(false));
@@ -45,7 +56,7 @@ export default function AdminHeroPage() {
     try {
       const { publicUrl, objectKey } = await uploadFileToR2(file, 'portraits');
       setForm((prev) => ({ ...prev, portrait_url: publicUrl || objectKey }));
-      setToast({ type: 'success', text: 'Portrait uploaded to R2. Click Save to apply.' });
+      setToast({ type: 'success', text: 'Portrait uploaded to server. Click Save to apply.' });
     } catch (err) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Upload failed' });
     }
@@ -56,7 +67,7 @@ export default function AdminHeroPage() {
     try {
       const { objectKey } = await uploadFileToR2(file, 'documents');
       setForm((prev) => ({ ...prev, cv_object_key: objectKey }));
-      setToast({ type: 'success', text: 'CV uploaded to R2. Click Save to apply.' });
+      setToast({ type: 'success', text: 'CV uploaded to server. Click Save to apply.' });
     } catch (err) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Upload failed' });
     }
@@ -177,7 +188,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Portrait Image URL (or upload to R2)</label>
+          <label>Portrait Image URL (or upload to server)</label>
           <input
             className="admin-input"
             value={form.portrait_url}
@@ -191,7 +202,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>CV R2 Object Key (or upload PDF to R2)</label>
+          <label>CV File Key (or upload PDF to server)</label>
           <input
             className="admin-input"
             value={form.cv_object_key}
@@ -205,35 +216,11 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Primary Button Text</label>
-          <input
-            className="admin-input"
-            value={form.hero_primary_cta_text}
-            onChange={(e) => setForm({ ...form, hero_primary_cta_text: e.target.value })}
-          />
-        </div>
-        <div className="admin-field">
           <label>Primary Button Destination</label>
           <input
             className="admin-input"
             value={form.hero_primary_cta_href}
             onChange={(e) => setForm({ ...form, hero_primary_cta_href: e.target.value })}
-          />
-        </div>
-        <div className="admin-field">
-          <label>CV Button Text</label>
-          <input
-            className="admin-input"
-            value={form.hero_secondary_cta_text}
-            onChange={(e) => setForm({ ...form, hero_secondary_cta_text: e.target.value })}
-          />
-        </div>
-        <div className="admin-field">
-          <label>Narrative Eyebrow</label>
-          <input
-            className="admin-input"
-            value={form.narrative_eyebrow}
-            onChange={(e) => setForm({ ...form, narrative_eyebrow: e.target.value })}
           />
         </div>
         <div className="admin-field">
@@ -243,20 +230,6 @@ export default function AdminHeroPage() {
             rows={2}
             value={form.narrative_title}
             onChange={(e) => setForm({ ...form, narrative_title: e.target.value })}
-          />
-        </div>
-        <div className="admin-field">
-          <label>Narrative CTA Text &amp; Link</label>
-          <input
-            className="admin-input"
-            value={form.narrative_cta_text}
-            onChange={(e) => setForm({ ...form, narrative_cta_text: e.target.value })}
-          />
-          <input
-            className="admin-input"
-            style={{ marginTop: '6px' }}
-            value={form.narrative_cta_href}
-            onChange={(e) => setForm({ ...form, narrative_cta_href: e.target.value })}
           />
         </div>
         <div className="admin-field full">

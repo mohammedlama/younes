@@ -115,8 +115,8 @@ export default function AdminLoginPage() {
           </h1>
 
           <p className="login-subcopy">
-            Manage vertical reels in Cloudflare R2, update bilingual portfolio copy, and curate
-            featured productions without touching source code.
+            Manage vertical reels, update bilingual portfolio copy, and curate featured productions
+            without touching source code.
           </p>
 
           <div className="login-meta-strip">
@@ -126,7 +126,7 @@ export default function AdminLoginPage() {
             </div>
             <div className="login-meta-item">
               <Lock size={16} />
-              <span>R2 + Supabase Protected</span>
+              <span>Media Server Protected</span>
             </div>
           </div>
         </div>

@@ -36,6 +36,37 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+function formatSpeed(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return 'Calculating...';
+  if (bytesPerSec < 1024 * 1024) return `${(bytesPerSec / 1024).toFixed(0)} KB/s`;
+  if (bytesPerSec < 1024 * 1024 * 1024) return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+  return `${(bytesPerSec / (1024 * 1024 * 1024)).toFixed(2)} GB/s`;
+}
+
+function formatEta(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'Less than a second';
+  if (seconds < 60) return `Approximately ${seconds} second${seconds === 1 ? '' : 's'}`;
+  const mins = Math.floor(seconds / 60);
+  const rem = seconds % 60;
+  return `Approximately ${mins}m ${rem}s`;
+}
+
+function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function getEmbedUrl(url: string): string | null {
+  if (!url) return null;
+  const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/);
+  if (ytMatch) return `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1`;
+  const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  if (vimeoMatch) return `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`;
+  return null;
+}
+
 export function AdminVideoManager() {
   const [videos, setVideos] = useState<Video[]>([]);
   const [categories, setCategories] = useState<VideoCategory[]>([]);
@@ -67,6 +98,10 @@ export function AdminVideoManager() {
   const [serverModalOpen, setServerModalOpen] = useState(false);
   const [serverItems, setServerItems] = useState<ServerVideoItem[]>([]);
   const [loadingServer, setLoadingServer] = useState(false);
+
+  const [previewVideo, setPreviewVideo] = useState<Video | null>(null);
+  const [previewDuration, setPreviewDuration] = useState('');
+  const [localDuration, setLocalDuration] = useState('');
 
   const uploaderRef = useRef<ResumableUploadController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -102,6 +137,7 @@ export function AdminVideoManager() {
   const attachSelectedVideo = (file: File | null) => {
     if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
     setVideoFile(file);
+    setLocalDuration('');
     if (file) {
       setLocalPreviewUrl(URL.createObjectURL(file));
       if (!name.trim()) {
@@ -432,6 +468,20 @@ export function AdminVideoManager() {
                   <span className={`vm-status-badge ${v.is_displayed ? 'live' : 'draft'}`}>
                     {v.is_displayed ? 'Live' : 'Hidden'}
                   </span>
+                  {v.video_url ? (
+                    <button
+                      type="button"
+                      className="vm-card-play-overlay"
+                      onClick={() => {
+                        setPreviewDuration('');
+                        setPreviewVideo(v);
+                      }}
+                      aria-label={`Preview ${v.name}`}
+                      title={`Preview ${v.name}`}
+                    >
+                      <Play size={22} fill="currentColor" />
+                    </button>
+                  ) : null}
                 </div>
 
                 <div className="vm-card-body">
@@ -534,35 +584,72 @@ export function AdminVideoManager() {
                 </div>
 
                 {localPreviewUrl ? (
-                  <video
-                    src={localPreviewUrl}
-                    controls
-                    muted
-                    className="vm-preview-video"
-                  />
+                  <div className="vm-local-preview-wrap">
+                    <div className="vm-local-preview-meta">
+                      <span>Preview before uploading</span>
+                      {localDuration ? <span>Duration: {localDuration}</span> : null}
+                    </div>
+                    <video
+                      src={localPreviewUrl}
+                      controls
+                      playsInline
+                      className="vm-preview-video"
+                      onLoadedMetadata={(e) => {
+                        setLocalDuration(formatDuration(e.currentTarget.duration));
+                      }}
+                    />
+                  </div>
                 ) : null}
 
                 {uploadStats ? (
                   <div className="vm-upload-panel">
-                    <div className="vm-upload-stats">
-                      <span>
-                        Uploading: <strong>{uploadStats.percent}%</strong> (
-                        {formatBytes(uploadStats.uploadedBytes)} /{' '}
-                        {formatBytes(uploadStats.totalBytes)})
-                      </span>
-                      <span>
-                        {formatBytes(uploadStats.speedBytesPerSec)}/s &middot;{' '}
-                        {uploadStats.etaSeconds}s left
+                    <div className="vm-upload-header">
+                      <div>
+                        <div className="vm-upload-eyebrow">VIDEO UPLOAD</div>
+                        <div className="vm-upload-filename">{videoFile?.name || name || 'Video file'}</div>
+                      </div>
+                      <span className={`vm-upload-status ${isPaused ? 'paused' : uploadStats.status}`}>
+                        {isPaused
+                          ? 'Paused'
+                          : uploadStats.status === 'processing'
+                            ? 'Processing...'
+                            : uploadStats.status === 'completed'
+                              ? 'Completed'
+                              : uploadStats.status === 'failed'
+                                ? 'Failed'
+                                : 'Uploading...'}
                       </span>
                     </div>
-                    <div className="admin-progress">
-                      <div
-                        className="admin-progress-bar"
-                        style={{ width: `${uploadStats.percent}%` }}
-                      />
+
+                    <div className="vm-upload-bar-row">
+                      <div className="admin-progress" style={{ flex: 1 }}>
+                        <div
+                          className="admin-progress-bar"
+                          style={{ width: `${uploadStats.percent}%` }}
+                        />
+                      </div>
+                      <strong className="vm-upload-pct">{uploadStats.percent}%</strong>
                     </div>
+
+                    <div className="vm-upload-metrics">
+                      <div>
+                        <span className="vm-metric-label">Uploaded</span>
+                        <strong>
+                          {formatBytes(uploadStats.uploadedBytes)} / {formatBytes(uploadStats.totalBytes)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="vm-metric-label">Speed</span>
+                        <strong>{formatSpeed(uploadStats.speedBytesPerSec)}</strong>
+                      </div>
+                      <div>
+                        <span className="vm-metric-label">Remaining</span>
+                        <strong>{formatEta(uploadStats.etaSeconds)}</strong>
+                      </div>
+                    </div>
+
                     {saving ? (
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                      <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
                         <button
                           type="button"
                           className="admin-btn admin-btn-secondary"
@@ -751,6 +838,84 @@ export function AdminVideoManager() {
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {previewVideo ? (
+        <div
+          className="admin-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewVideo(null)}
+        >
+          <div className="admin-modal vm-preview-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="vm-modal-head">
+              <div>
+                <h2 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{previewVideo.name}</h2>
+                <p style={{ fontSize: '0.8rem', color: '#9ca3af', marginTop: '2px' }}>
+                  {previewVideo.category?.name || 'Uncategorized'}
+                  {previewDuration ? ` · Duration ${previewDuration}` : ''}
+                  {previewVideo.is_displayed ? ' · Live on site' : ' · Hidden draft'}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="vm-icon-close"
+                onClick={() => setPreviewVideo(null)}
+                aria-label="Close preview"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {getEmbedUrl(previewVideo.video_url || '') ? (
+              <iframe
+                src={getEmbedUrl(previewVideo.video_url || '') || ''}
+                title={previewVideo.name}
+                allow="autoplay; fullscreen; picture-in-picture"
+                allowFullScreen
+                className="vm-preview-player"
+              />
+            ) : (
+              <video
+                src={previewVideo.video_url || ''}
+                poster={previewVideo.thumbnail_url || undefined}
+                controls
+                autoPlay
+                playsInline
+                className="vm-preview-player"
+                onLoadedMetadata={(e) => {
+                  setPreviewDuration(formatDuration(e.currentTarget.duration));
+                }}
+              />
+            )}
+
+            {previewVideo.description ? (
+              <p className="vm-preview-desc">{previewVideo.description}</p>
+            ) : null}
+
+            <div className="vm-modal-footer" style={{ marginTop: '14px' }}>
+              <button
+                type="button"
+                className="admin-btn admin-btn-secondary"
+                onClick={() => {
+                  const v = previewVideo;
+                  setPreviewVideo(null);
+                  openEdit(v);
+                }}
+              >
+                <Pencil size={14} />
+                <span>Edit Details</span>
+              </button>
+              <button
+                type="button"
+                className="admin-btn admin-btn-primary"
+                onClick={() => setPreviewVideo(null)}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

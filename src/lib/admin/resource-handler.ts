@@ -6,15 +6,12 @@ import { deleteR2Object } from '@/lib/cloudflare/r2';
 import { buildStreamPlaybackUrls, deleteStreamVideo } from '@/lib/cloudflare/stream';
 import {
   categorySchema,
-  documentSchema,
   featuredProjectSchema,
   heroSettingsSchema,
   profileUpdateSchema,
   siteSettingsSchema,
-  skillSchema,
   socialLinkSchema,
   statisticSchema,
-  testimonialSchema,
   videoSchema,
 } from '@/lib/validation/schemas';
 
@@ -27,10 +24,7 @@ export const COLLECTION_RESOURCES = {
     schema: featuredProjectSchema,
     orderBy: 'sort_order',
   },
-  skills: { table: 'skills', schema: skillSchema, orderBy: 'sort_order' },
-  documents: { table: 'documents', schema: documentSchema, orderBy: 'created_at' },
   'social-links': { table: 'social_links', schema: socialLinkSchema, orderBy: 'sort_order' },
-  testimonials: { table: 'testimonials', schema: testimonialSchema, orderBy: 'sort_order' },
 } as const;
 
 export type CollectionResourceKey = keyof typeof COLLECTION_RESOURCES;
@@ -46,11 +40,13 @@ export function revalidatePublicSite() {
 
 export async function getOverviewStats() {
   const db = createSupabaseAdminClient();
-  const [videosRes, categoriesRes, skillsRes, docsRes] = await Promise.all([
-    db.from('videos').select('id, status, is_displayed, updated_at, name').order('updated_at', { ascending: false }),
+  const [videosRes, categoriesRes, featuredRes] = await Promise.all([
+    db
+      .from('videos')
+      .select('id, status, is_displayed, updated_at, name, thumbnail_url, video_url, category:video_categories(name)')
+      .order('updated_at', { ascending: false }),
     db.from('video_categories').select('id', { count: 'exact', head: true }),
-    db.from('skills').select('id', { count: 'exact', head: true }),
-    db.from('documents').select('id', { count: 'exact', head: true }),
+    db.from('featured_projects').select('id', { count: 'exact', head: true }),
   ]);
 
   const videos = videosRes.data || [];
@@ -59,6 +55,7 @@ export async function getOverviewStats() {
   const draftVideos = videos.filter((v) => !v.is_displayed).length;
   const processingVideos = videos.filter((v) => v.status === 'uploading' || v.status === 'processing').length;
   const failedVideos = videos.filter((v) => v.status === 'failed').length;
+  const totalThumbnails = videos.filter((v) => Boolean(v.thumbnail_url)).length;
 
   return {
     totalVideos,
@@ -67,9 +64,9 @@ export async function getOverviewStats() {
     processingVideos,
     failedVideos,
     totalCategories: categoriesRes.count ?? 0,
-    totalSkills: skillsRes.count ?? 0,
-    totalDocuments: docsRes.count ?? 0,
-    recentVideos: videos.slice(0, 5),
+    totalFeatured: featuredRes.count ?? 0,
+    totalUploadedMedia: totalVideos + totalThumbnails,
+    recentVideos: videos.slice(0, 6),
   };
 }
 
@@ -87,7 +84,7 @@ export async function handleCollectionGet(resource: CollectionResourceKey) {
   const { data, error } = await db
     .from(config.table)
     .select(selectQuery)
-    .order(config.orderBy, { ascending: resource !== 'documents' });
+    .order(config.orderBy, { ascending: true });
 
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
@@ -212,18 +209,6 @@ export async function handleCollectionDelete(resource: CollectionResourceKey, id
     }
     if (existing?.thumbnail_object_key) {
       await deleteR2Object(existing.thumbnail_object_key).catch(() => {});
-    }
-  }
-
-  if (resource === 'documents') {
-    const { data: existing } = await db
-      .from('documents')
-      .select('object_key')
-      .eq('id', id)
-      .maybeSingle();
-
-    if (existing?.object_key) {
-      await deleteR2Object(existing.object_key).catch(() => {});
     }
   }
 
