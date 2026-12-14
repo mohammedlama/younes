@@ -6,10 +6,15 @@
   display: flex;
 }
 
+[lang="ar"] .admin-root,
+[lang="ar"] .login-stage {
+  font-family: var(--font-arabic), 'IBM Plex Sans Arabic', var(--font-inter), sans-serif;
+}
+
 .admin-sidebar {
   width: 260px;
   background: #13151a;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.08);
   padding: 24px 16px;
   display: flex;
   flex-direction: column;
@@ -327,13 +332,49 @@
   .admin-sidebar.open {
     display: flex;
     position: fixed;
-    left: 0;
+    inset-inline-start: 0;
     top: 0;
     z-index: 1500;
   }
   .admin-form-grid {
     grid-template-columns: 1fr;
   }
+  .admin-live-notice {
+    display: none;
+  }
+}
+
+.admin-lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.admin-lang-btn {
+  border: none;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.admin-lang-btn.active {
+  background: #f5f3ef;
+  color: #09090b;
+}
+
+.login-lang-corner {
+  position: fixed;
+  top: 20px;
+  inset-inline-end: 24px;
+  z-index: 10;
 }
 
 /* ==========================================================================
@@ -503,6 +544,7 @@
   position: relative;
   display: flex;
   align-items: center;
+  direction: ltr;
 }
 
 .password-input {

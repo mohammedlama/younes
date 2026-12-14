@@ -15,6 +15,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import type { Video, VideoCategory } from '@/types/database';
+import { useLanguage } from '@/components/i18n/LanguageProvider';
 import {
   startResumableVideoUpload,
   uploadFileToR2,
@@ -68,6 +69,8 @@ function getEmbedUrl(url: string): string | null {
 }
 
 export function AdminVideoManager() {
+  const { dict } = useLanguage();
+  const t = dict.admin.videos;
   const [videos, setVideos] = useState<Video[]>([]);
   const [categories, setCategories] = useState<VideoCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -304,7 +307,7 @@ export function AdminVideoManager() {
       setUploadStats(null);
       setToast({
         type: 'success',
-        text: editingId ? 'Video updated.' : 'Video uploaded to server and saved.',
+        text: editingId ? t.videoUpdated : t.videoSaved,
       });
       await loadData();
     } catch (err) {
@@ -340,11 +343,11 @@ export function AdminVideoManager() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Remove this video from your portfolio and server?')) return;
+    if (!confirm(t.confirmDelete)) return;
     const res = await fetch(`/api/admin/videos?id=${id}`, { method: 'DELETE' });
     const data = await res.json();
     if (data.ok) {
-      setToast({ type: 'success', text: 'Video removed.' });
+      setToast({ type: 'success', text: t.videoRemoved });
       await loadData();
     } else {
       setToast({ type: 'error', text: data.error || 'Could not remove video' });
@@ -366,20 +369,18 @@ export function AdminVideoManager() {
     <div className="vm-page">
       <div className="vm-header">
         <div>
-          <div className="vm-eyebrow">MEDIA STUDIO</div>
-          <h1 className="vm-title">Your Videos</h1>
-          <p className="vm-subtitle">
-            Upload vertical reels directly to your server, organize them by category, and publish to your portfolio.
-          </p>
+          <div className="vm-eyebrow">{t.eyebrow}</div>
+          <h1 className="vm-title">{t.title}</h1>
+          <p className="vm-subtitle">{t.subtitle}</p>
         </div>
         <div className="vm-header-actions">
           <button type="button" className="admin-btn admin-btn-secondary" onClick={openServerLibrary}>
             <FolderOpen size={16} />
-            <span>Server Library</span>
+            <span>{t.serverLibrary}</span>
           </button>
           <button type="button" className="admin-btn admin-btn-primary" onClick={openCreate}>
             <Plus size={16} />
-            <span>Upload Video</span>
+            <span>{t.uploadBtn}</span>
           </button>
         </div>
       </div>
@@ -387,15 +388,15 @@ export function AdminVideoManager() {
       <div className="vm-summary-strip">
         <div className="vm-summary-pill">
           <span className="vm-summary-num">{videos.length}</span>
-          <span className="vm-summary-label">Total Videos</span>
+          <span className="vm-summary-label">{t.totalLabel}</span>
         </div>
         <div className="vm-summary-pill">
           <span className="vm-summary-num">{publishedCount}</span>
-          <span className="vm-summary-label">Live on Site</span>
+          <span className="vm-summary-label">{t.liveLabel}</span>
         </div>
         <div className="vm-summary-pill">
           <span className="vm-summary-num">{categories.length}</span>
-          <span className="vm-summary-label">Categories</span>
+          <span className="vm-summary-label">{t.categoriesLabel}</span>
         </div>
       </div>
 
@@ -408,19 +409,19 @@ export function AdminVideoManager() {
             <input
               type="search"
               className="admin-input vm-search-input"
-              placeholder="Search by video title..."
+              placeholder={t.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
-          <div className="vm-filter-pills" role="tablist" aria-label="Filter by category">
+          <div className="vm-filter-pills" role="tablist" aria-label={t.fieldCategory}>
             <button
               type="button"
               className={`vm-filter-pill ${filterCategory === 'all' ? 'active' : ''}`}
               onClick={() => setFilterCategory('all')}
             >
-              All
+              {t.allCategories}
             </button>
             {categories.map((cat) => (
               <button
@@ -436,13 +437,13 @@ export function AdminVideoManager() {
         </div>
 
         {loading ? (
-          <div className="vm-empty">Loading your videos...</div>
+          <div className="vm-empty">{t.loading}</div>
         ) : filtered.length === 0 ? (
           <div className="vm-empty">
             <Film size={32} />
-            <p>No videos found here yet.</p>
+            <p>{t.empty}</p>
             <button type="button" className="admin-btn admin-btn-primary" onClick={openCreate}>
-              Upload Your First Video
+              {t.uploadFirst}
             </button>
           </div>
         ) : (
@@ -466,7 +467,7 @@ export function AdminVideoManager() {
                     </div>
                   )}
                   <span className={`vm-status-badge ${v.is_displayed ? 'live' : 'draft'}`}>
-                    {v.is_displayed ? 'Live' : 'Hidden'}
+                    {v.is_displayed ? dict.common.live : dict.common.hidden}
                   </span>
                   {v.video_url ? (
                     <button
@@ -476,8 +477,8 @@ export function AdminVideoManager() {
                         setPreviewDuration('');
                         setPreviewVideo(v);
                       }}
-                      aria-label={`Preview ${v.name}`}
-                      title={`Preview ${v.name}`}
+                      aria-label={`${dict.common.playVideo}: ${v.name}`}
+                      title={v.name}
                     >
                       <Play size={22} fill="currentColor" />
                     </button>
@@ -486,7 +487,7 @@ export function AdminVideoManager() {
 
                 <div className="vm-card-body">
                   <div className="vm-card-meta">
-                    <span>{v.category?.name || 'Uncategorized'}</span>
+                    <span>{v.category?.name || t.uncategorized}</span>
                     <span>#{v.sort_order}</span>
                   </div>
                   <h3 className="vm-card-title" title={v.name}>
@@ -503,7 +504,7 @@ export function AdminVideoManager() {
                       onClick={() => openEdit(v)}
                     >
                       <Pencil size={14} />
-                      <span>Edit</span>
+                      <span>{dict.common.edit}</span>
                     </button>
                     <button
                       type="button"
@@ -511,7 +512,7 @@ export function AdminVideoManager() {
                       onClick={() => handleDelete(v.id)}
                     >
                       <Trash2 size={14} />
-                      <span>Delete</span>
+                      <span>{dict.common.delete}</span>
                     </button>
                   </div>
                 </div>
@@ -527,10 +528,10 @@ export function AdminVideoManager() {
             <div className="vm-modal-head">
               <div>
                 <h2 style={{ fontSize: '1.2rem', fontWeight: 800 }}>
-                  {editingId ? 'Edit Video Details' : 'Upload New Video'}
+                  {editingId ? t.editTitle : t.createTitle}
                 </h2>
                 <p style={{ fontSize: '0.82rem', color: '#9ca3af', marginTop: '2px' }}>
-                  Stored securely on your media server
+                  {t.modalSubtitle}
                 </p>
               </div>
               <button
@@ -540,7 +541,7 @@ export function AdminVideoManager() {
                   void handleCancelUpload();
                   setModalOpen(false);
                 }}
-                aria-label="Close"
+                aria-label={dict.common.close}
               >
                 <X size={18} />
               </button>
@@ -548,9 +549,7 @@ export function AdminVideoManager() {
 
             <form onSubmit={handleSave} className="admin-form-grid">
               <div className="admin-field full">
-                <label>
-                  {editingId ? 'Replace Video File (optional)' : 'Choose Video File'}
-                </label>
+                <label>{editingId ? t.replaceFile : t.chooseFile}</label>
                 <div
                   className={`vm-dropzone ${isDragging ? 'dragging' : ''}`}
                   onDragOver={(e) => {
@@ -573,21 +572,23 @@ export function AdminVideoManager() {
                     {videoFile
                       ? videoFile.name
                       : existingVideoUrl
-                        ? 'Current video is saved on server — drop a new file to replace it'
-                        : 'Drop your video here, or click to browse'}
+                        ? t.replaceHint
+                        : t.dropHint}
                   </div>
                   <div className="vm-drop-hint">
-                    {videoFile
-                      ? `${formatBytes(videoFile.size)} — ready for fast server upload`
-                      : 'MP4, MOV, or WebM up to 2 GB'}
+                    {videoFile ? `${formatBytes(videoFile.size)} — ${t.fileReadyHint}` : t.formatsHint}
                   </div>
                 </div>
 
                 {localPreviewUrl ? (
                   <div className="vm-local-preview-wrap">
                     <div className="vm-local-preview-meta">
-                      <span>Preview before uploading</span>
-                      {localDuration ? <span>Duration: {localDuration}</span> : null}
+                      <span>{t.previewBeforeUpload}</span>
+                      {localDuration ? (
+                        <span>
+                          {t.duration}: {localDuration}
+                        </span>
+                      ) : null}
                     </div>
                     <video
                       src={localPreviewUrl}
@@ -605,19 +606,19 @@ export function AdminVideoManager() {
                   <div className="vm-upload-panel">
                     <div className="vm-upload-header">
                       <div>
-                        <div className="vm-upload-eyebrow">VIDEO UPLOAD</div>
-                        <div className="vm-upload-filename">{videoFile?.name || name || 'Video file'}</div>
+                        <div className="vm-upload-eyebrow">{t.uploadHeading}</div>
+                        <div className="vm-upload-filename">{videoFile?.name || name}</div>
                       </div>
                       <span className={`vm-upload-status ${isPaused ? 'paused' : uploadStats.status}`}>
                         {isPaused
-                          ? 'Paused'
+                          ? t.statusPaused
                           : uploadStats.status === 'processing'
-                            ? 'Processing...'
+                            ? t.statusProcessing
                             : uploadStats.status === 'completed'
-                              ? 'Completed'
+                              ? t.statusCompleted
                               : uploadStats.status === 'failed'
-                                ? 'Failed'
-                                : 'Uploading...'}
+                                ? t.statusFailed
+                                : t.statusUploading}
                       </span>
                     </div>
 
@@ -633,17 +634,17 @@ export function AdminVideoManager() {
 
                     <div className="vm-upload-metrics">
                       <div>
-                        <span className="vm-metric-label">Uploaded</span>
+                        <span className="vm-metric-label">{t.uploaded}</span>
                         <strong>
                           {formatBytes(uploadStats.uploadedBytes)} / {formatBytes(uploadStats.totalBytes)}
                         </strong>
                       </div>
                       <div>
-                        <span className="vm-metric-label">Speed</span>
+                        <span className="vm-metric-label">{t.speed}</span>
                         <strong>{formatSpeed(uploadStats.speedBytesPerSec)}</strong>
                       </div>
                       <div>
-                        <span className="vm-metric-label">Remaining</span>
+                        <span className="vm-metric-label">{t.remaining}</span>
                         <strong>{formatEta(uploadStats.etaSeconds)}</strong>
                       </div>
                     </div>
@@ -656,14 +657,14 @@ export function AdminVideoManager() {
                           onClick={handlePauseResume}
                         >
                           {isPaused ? <Play size={14} /> : <Pause size={14} />}
-                          <span>{isPaused ? 'Resume' : 'Pause'}</span>
+                          <span>{isPaused ? t.resume : t.pause}</span>
                         </button>
                         <button
                           type="button"
                           className="admin-btn admin-btn-danger"
                           onClick={handleCancelUpload}
                         >
-                          Cancel Upload
+                          {t.cancelUpload}
                         </button>
                       </div>
                     ) : null}
@@ -672,11 +673,10 @@ export function AdminVideoManager() {
               </div>
 
               <div className="admin-field">
-                <label>Video Title</label>
+                <label>{t.fieldTitle}</label>
                 <input
                   type="text"
                   className="admin-input"
-                  placeholder="e.g. Brand Commercial Reel"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -684,14 +684,14 @@ export function AdminVideoManager() {
               </div>
 
               <div className="admin-field">
-                <label>Category</label>
+                <label>{t.fieldCategory}</label>
                 <select
                   className="admin-select"
                   value={categoryId}
                   onChange={(e) => setCategoryId(Number(e.target.value))}
                   required
                 >
-                  <option value="">Choose a category...</option>
+                  <option value="">{t.chooseCategory}</option>
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.name}
@@ -703,7 +703,7 @@ export function AdminVideoManager() {
               <div className="admin-field">
                 <label>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <ImageIcon size={14} /> Cover Image (optional)
+                    <ImageIcon size={14} /> {t.coverImage}
                   </span>
                 </label>
                 <input
@@ -715,7 +715,7 @@ export function AdminVideoManager() {
               </div>
 
               <div className="admin-field">
-                <label>Display Order</label>
+                <label>{t.fieldOrder}</label>
                 <input
                   type="number"
                   className="admin-input"
@@ -725,18 +725,17 @@ export function AdminVideoManager() {
               </div>
 
               <div className="admin-field full">
-                <label>Short Description (optional)</label>
+                <label>{t.fieldDescription}</label>
                 <textarea
                   className="admin-textarea"
                   rows={2}
-                  placeholder="Briefly describe this edit..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
 
               <div className="admin-field">
-                <label>Software Used</label>
+                <label>{t.fieldTech}</label>
                 <input
                   type="text"
                   className="admin-input"
@@ -753,7 +752,7 @@ export function AdminVideoManager() {
                     checked={isDisplayed}
                     onChange={(e) => setIsDisplayed(e.target.checked)}
                   />
-                  <span>Show on public Work page</span>
+                  <span>{t.publishCheck}</span>
                 </label>
               </div>
 
@@ -766,14 +765,10 @@ export function AdminVideoManager() {
                     setModalOpen(false);
                   }}
                 >
-                  Cancel
+                  {dict.common.cancel}
                 </button>
                 <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-                  {saving
-                    ? 'Uploading to Server...'
-                    : editingId
-                      ? 'Save Changes'
-                      : 'Upload & Save Video'}
+                  {saving ? t.savingVideo : t.saveVideo}
                 </button>
               </div>
             </form>
@@ -786,34 +781,30 @@ export function AdminVideoManager() {
           <div className="admin-modal">
             <div className="vm-modal-head">
               <div>
-                <h2 style={{ fontSize: '1.15rem', fontWeight: 800 }}>Server Video Library</h2>
-                <p style={{ fontSize: '0.8rem', color: '#9ca3af' }}>
-                  Pick any video already stored on your server to add it to a category
-                </p>
+                <h2 style={{ fontSize: '1.15rem', fontWeight: 800 }}>{t.libraryTitle}</h2>
+                <p style={{ fontSize: '0.8rem', color: '#9ca3af' }}>{t.subtitle}</p>
               </div>
               <button
                 type="button"
                 className="vm-icon-close"
                 onClick={() => setServerModalOpen(false)}
-                aria-label="Close"
+                aria-label={dict.common.close}
               >
                 <X size={18} />
               </button>
             </div>
             {loadingServer ? (
-              <p style={{ color: '#9ca3af', padding: '16px 0' }}>Loading server files...</p>
+              <p style={{ color: '#9ca3af', padding: '16px 0' }}>{dict.common.loading}</p>
             ) : serverItems.length === 0 ? (
-              <p style={{ color: '#9ca3af', padding: '16px 0' }}>
-                No videos are on the server yet. Click <strong>Upload Video</strong> to add your first one.
-              </p>
+              <p style={{ color: '#9ca3af', padding: '16px 0' }}>{t.empty}</p>
             ) : (
               <div className="admin-table-wrap">
                 <table className="admin-table">
                   <thead>
                     <tr>
-                      <th>File Name</th>
-                      <th>Size</th>
-                      <th>Action</th>
+                      <th>{t.fieldTitle}</th>
+                      <th>{t.uploaded}</th>
+                      <th>{t.editDetails}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -829,7 +820,7 @@ export function AdminVideoManager() {
                             className="admin-btn admin-btn-primary"
                             onClick={() => importFromServer(item)}
                           >
-                            Use This Video
+                            {t.useVideo}
                           </button>
                         </td>
                       </tr>
@@ -854,16 +845,16 @@ export function AdminVideoManager() {
               <div>
                 <h2 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{previewVideo.name}</h2>
                 <p style={{ fontSize: '0.8rem', color: '#9ca3af', marginTop: '2px' }}>
-                  {previewVideo.category?.name || 'Uncategorized'}
-                  {previewDuration ? ` · Duration ${previewDuration}` : ''}
-                  {previewVideo.is_displayed ? ' · Live on site' : ' · Hidden draft'}
+                  {previewVideo.category?.name || t.uncategorized}
+                  {previewDuration ? ` · ${t.duration} ${previewDuration}` : ''}
+                  {previewVideo.is_displayed ? ` · ${dict.common.live}` : ` · ${dict.common.hidden}`}
                 </p>
               </div>
               <button
                 type="button"
                 className="vm-icon-close"
                 onClick={() => setPreviewVideo(null)}
-                aria-label="Close preview"
+                aria-label={dict.common.close}
               >
                 <X size={18} />
               </button>
@@ -906,14 +897,14 @@ export function AdminVideoManager() {
                 }}
               >
                 <Pencil size={14} />
-                <span>Edit Details</span>
+                <span>{t.editDetails}</span>
               </button>
               <button
                 type="button"
                 className="admin-btn admin-btn-primary"
                 onClick={() => setPreviewVideo(null)}
               >
-                Close
+                {dict.common.close}
               </button>
             </div>
           </div>

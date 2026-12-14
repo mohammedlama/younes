@@ -28,7 +28,7 @@ export function Footer({
     <footer>
       <div className="footer-content">
         <div className="logo-text small">
-          {ownerName || 'YOUNES.'} &copy; {footerYear || '2026'}
+          {ownerName || dict.common.brand} &copy; {footerYear || '2026'}
         </div>
         <div className="footer-links">
           <Link href="/privacy">{dict.footer.privacy}</Link>

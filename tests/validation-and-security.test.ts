@@ -148,6 +148,10 @@ describe('Bilingual Localization (EN / AR)', () => {
       });
 
     expect(collectKeys(ar)).toEqual(collectKeys(en));
+    expect(collectKeys(en).every((keyPath) => {
+      const val = keyPath.split('.').reduce<unknown>((acc, k) => (acc as Record<string, unknown>)[k], ar);
+      return typeof val === 'string' && val.trim().length > 0;
+    })).toBe(true);
   });
 });
 

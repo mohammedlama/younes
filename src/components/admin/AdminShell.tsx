@@ -18,18 +18,7 @@ import {
   UserCircle,
   X,
 } from 'lucide-react';
-
-const NAV_ITEMS = [
-  { href: '/admin', label: 'Overview', icon: LayoutDashboard },
-  { href: '/admin/videos', label: 'Videos', icon: Film },
-  { href: '/admin/categories', label: 'Categories', icon: FolderKanban },
-  { href: '/admin/featured-projects', label: 'Featured Projects', icon: Star },
-  { href: '/admin/hero', label: 'Hero & Narrative', icon: Sparkles },
-  { href: '/admin/statistics', label: 'Statistics', icon: BarChart3 },
-  { href: '/admin/social-links', label: 'Social Links', icon: Share2 },
-  { href: '/admin/profile', label: 'Profile', icon: UserCircle },
-  { href: '/admin/settings', label: 'Settings', icon: Settings },
-];
+import { useLanguage } from '@/components/i18n/LanguageProvider';
 
 export function AdminShell({
   adminName,
@@ -43,6 +32,19 @@ export function AdminShell({
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { locale, dict, setLocale } = useLanguage();
+
+  const navItems = [
+    { href: '/admin', label: dict.admin.nav.overview, icon: LayoutDashboard },
+    { href: '/admin/videos', label: dict.admin.nav.videos, icon: Film },
+    { href: '/admin/categories', label: dict.admin.nav.categories, icon: FolderKanban },
+    { href: '/admin/featured-projects', label: dict.admin.nav.featured, icon: Star },
+    { href: '/admin/hero', label: dict.admin.nav.hero, icon: Sparkles },
+    { href: '/admin/statistics', label: dict.admin.nav.statistics, icon: BarChart3 },
+    { href: '/admin/social-links', label: dict.admin.nav.social, icon: Share2 },
+    { href: '/admin/profile', label: dict.admin.nav.profile, icon: UserCircle },
+    { href: '/admin/settings', label: dict.admin.nav.settings, icon: Settings },
+  ];
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -64,13 +66,13 @@ export function AdminShell({
         <div>
           <div className="admin-brand" style={{ justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div className="admin-brand-badge">Y</div>
+              <div className="admin-brand-badge">{locale === 'ar' ? 'ي' : 'Y'}</div>
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.95rem', letterSpacing: '0.02em' }}>
-                  YOUNES.
+                  {dict.common.brand}
                 </div>
                 <div style={{ fontSize: '0.7rem', color: '#9ca3af', letterSpacing: '0.08em' }}>
-                  CONTROL ROOM
+                  {dict.admin.brandRole}
                 </div>
               </div>
             </div>
@@ -78,14 +80,14 @@ export function AdminShell({
               type="button"
               className="admin-mobile-close"
               onClick={() => setSidebarOpen(false)}
-              aria-label="Close navigation"
+              aria-label={dict.accessibility.closeMenu}
             >
               <X size={18} />
             </button>
           </div>
 
-          <nav className="admin-nav" aria-label="Admin navigation">
-            {NAV_ITEMS.map((item) => {
+          <nav className="admin-nav" aria-label={dict.accessibility.adminNav}>
+            {navItems.map((item) => {
               const Icon = item.icon;
               const active =
                 item.href === '/admin'
@@ -114,16 +116,16 @@ export function AdminShell({
           <div style={{ display: 'flex', gap: '8px' }}>
             <Link href="/" className="admin-btn admin-btn-secondary" style={{ flex: 1 }}>
               <ExternalLink size={14} />
-              <span>Site</span>
+              <span>{dict.admin.viewSite}</span>
             </Link>
             <button
               type="button"
               onClick={handleLogout}
               className="admin-btn admin-btn-danger"
-              title="Sign out"
+              title={dict.admin.logout}
             >
               <LogOut size={14} />
-              <span>Exit</span>
+              <span>{dict.admin.logout}</span>
             </button>
           </div>
         </div>
@@ -137,10 +139,38 @@ export function AdminShell({
             onClick={() => setSidebarOpen((o) => !o)}
           >
             <Menu size={16} />
-            <span>Menu</span>
+            <span>{dict.admin.menu}</span>
           </button>
-          <div style={{ fontSize: '0.8rem', color: '#9ca3af', marginInlineStart: 'auto' }}>
-            Changes go live immediately on younesmammeri.cv
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              marginInlineStart: 'auto',
+            }}
+          >
+            <span className="admin-live-notice" style={{ fontSize: '0.8rem', color: '#9ca3af' }}>
+              {dict.admin.liveNotice}
+            </span>
+            <div className="admin-lang-switcher" role="group" aria-label={dict.common.switchLanguage}>
+              <button
+                type="button"
+                className={`admin-lang-btn ${locale === 'en' ? 'active' : ''}`}
+                onClick={() => setLocale('en')}
+                aria-pressed={locale === 'en'}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`admin-lang-btn ${locale === 'ar' ? 'active' : ''}`}
+                onClick={() => setLocale('ar')}
+                aria-pressed={locale === 'ar'}
+              >
+                AR
+              </button>
+            </div>
           </div>
         </header>
         <main className="admin-content">{children}</main>

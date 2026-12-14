@@ -1,8 +1,12 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { useLanguage } from '@/components/i18n/LanguageProvider';
 
 export default function AdminSettingsPage() {
+  const { dict } = useLanguage();
+  const t = dict.admin.settings;
+
   const [form, setForm] = useState({
     site_title: '',
     footer_year: '2026',
@@ -49,7 +53,7 @@ export default function AdminSettingsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save settings');
-      setToast({ type: 'success', text: 'Site settings saved.' });
+      setToast({ type: 'success', text: t.saved });
     } catch (err) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Save failed' });
     } finally {
@@ -57,18 +61,16 @@ export default function AdminSettingsPage() {
     }
   };
 
-  if (loading) return <p style={{ color: '#9ca3af' }}>Loading settings...</p>;
+  if (loading) return <p style={{ color: '#9ca3af' }}>{t.loading}</p>;
 
   return (
     <div>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '20px' }}>
-        Global Site Settings
-      </h1>
+      <h1 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '20px' }}>{t.title}</h1>
       {toast ? <div className={`admin-toast ${toast.type}`}>{toast.text}</div> : null}
 
       <form onSubmit={handleSubmit} className="admin-card admin-form-grid">
         <div className="admin-field">
-          <label>Website Title</label>
+          <label>{t.siteTitle}</label>
           <input
             className="admin-input"
             value={form.site_title}
@@ -77,33 +79,36 @@ export default function AdminSettingsPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Footer Year</label>
+          <label>{t.footerYear}</label>
           <input
             className="admin-input"
             value={form.footer_year}
             onChange={(e) => setForm({ ...form, footer_year: e.target.value })}
             required
+            dir="ltr"
           />
         </div>
         <div className="admin-field">
-          <label>Contact Email</label>
+          <label>{t.contactEmail}</label>
           <input
             type="email"
             className="admin-input"
             value={form.contact_email}
             onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
+            dir="ltr"
           />
         </div>
         <div className="admin-field">
-          <label>Phone</label>
+          <label>{t.phone}</label>
           <input
             className="admin-input"
             value={form.phone}
             onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            dir="ltr"
           />
         </div>
         <div className="admin-field full">
-          <label>Privacy Policy</label>
+          <label>{t.privacyPolicy}</label>
           <textarea
             className="admin-textarea"
             rows={5}
@@ -112,7 +117,7 @@ export default function AdminSettingsPage() {
           />
         </div>
         <div className="admin-field full">
-          <label>Terms of Service</label>
+          <label>{t.termsOfService}</label>
           <textarea
             className="admin-textarea"
             rows={5}
@@ -122,7 +127,7 @@ export default function AdminSettingsPage() {
         </div>
         <div className="admin-field full">
           <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Settings'}
+            {saving ? dict.common.saving : t.saveBtn}
           </button>
         </div>
       </form>

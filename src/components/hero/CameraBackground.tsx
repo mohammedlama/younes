@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 
 interface CameraBackgroundProps {
   enable3D?: boolean;
@@ -8,10 +9,49 @@ interface CameraBackgroundProps {
 
 export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pathname = usePathname();
+
+  // Re-trigger reveal observers & reset stale scroll locks on route transitions
+  useEffect(() => {
+    document.body.style.overflow = '';
+    document.documentElement.style.overflow = '';
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fadeElements = document.querySelectorAll('.fade-up, .fade-in');
+
+    if (prefersReducedMotion || !window.IntersectionObserver) {
+      fadeElements.forEach((el) => el.classList.add('visible'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+          }
+        });
+      },
+      { root: null, rootMargin: '0px 0px -4% 0px', threshold: 0.08 }
+    );
+
+    fadeElements.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.96) {
+        el.classList.add('visible');
+      } else {
+        observer.observe(el);
+      }
+    });
+
+    return () => observer.disconnect();
+  }, [pathname]);
 
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
     const isMobile =
+      isCoarsePointer ||
       /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
       window.innerWidth <= 768;
     const cores = navigator.hardwareConcurrency || 4;
@@ -27,88 +67,99 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             ? 'mid'
             : 'high';
 
-    // 1. Reveal animations (.fade-up, .fade-in)
-    const fadeElements = document.querySelectorAll('.fade-up, .fade-in');
-    let fadeObserver: IntersectionObserver | null = null;
-    if (prefersReducedMotion || !window.IntersectionObserver) {
-      fadeElements.forEach((el) => el.classList.add('visible'));
-    } else {
-      fadeObserver = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('visible');
-            }
-          });
-        },
-        { root: null, rootMargin: '0px', threshold: 0.12 }
-      );
-      fadeElements.forEach((el) => fadeObserver!.observe(el));
-    }
-
-    // 2. Hero visual badge mousemove parallax
+    // 1. Hero visual badge mousemove parallax (desktop pointer only)
     const heroVisual = document.querySelector('.hero-visual') as HTMLElement | null;
     const parallaxElements = document.querySelectorAll('.parallax');
+    const badgeBaseTransform = new WeakMap<HTMLElement, string>();
+
     const onMouseMove = (e: MouseEvent) => {
       const moveX = e.clientX - window.innerWidth / 2;
       const moveY = e.clientY - window.innerHeight / 2;
       parallaxElements.forEach((el) => {
         const htmlEl = el as HTMLElement;
         const speed = parseFloat(htmlEl.getAttribute('data-speed') || '0.05');
-        if (!htmlEl.hasAttribute('data-initial-transform')) {
+        if (!badgeBaseTransform.has(htmlEl)) {
           const transform = window.getComputedStyle(htmlEl).getPropertyValue('transform');
-          htmlEl.setAttribute('data-initial-transform', transform !== 'none' ? transform : '');
+          badgeBaseTransform.set(htmlEl, transform !== 'none' ? transform : '');
         }
-        const initialTransform = htmlEl.getAttribute('data-initial-transform') || '';
+        const initialTransform = badgeBaseTransform.get(htmlEl) || '';
         htmlEl.style.transform = `${initialTransform} translate(${moveX * speed}px, ${moveY * speed}px)`;
       });
     };
     const onMouseLeave = () => {
       parallaxElements.forEach((el) => {
         const htmlEl = el as HTMLElement;
-        htmlEl.style.transform = htmlEl.getAttribute('data-initial-transform') || 'translate(0,0)';
+        htmlEl.style.transform = badgeBaseTransform.get(htmlEl) || '';
       });
     };
 
-    if (heroVisual && parallaxElements.length > 0 && !prefersReducedMotion) {
+    if (heroVisual && parallaxElements.length > 0 && !prefersReducedMotion && !isCoarsePointer) {
       heroVisual.addEventListener('mousemove', onMouseMove);
       heroVisual.addEventListener('mouseleave', onMouseLeave);
     }
 
-    // 3. Lenis smooth scroll + film-strip parallax
-    let lenisInstance: { raf: (t: number) => void; destroy: () => void } | null = null;
-    let lenisScrollY = window.scrollY || window.pageYOffset || 0;
+    // 2. Unified scrolling controller (native touch inertia on mobile/tablets, Lenis on desktop mouse/trackpad)
+    let lenisInstance: {
+      raf: (t: number) => void;
+      resize: () => void;
+      stop: () => void;
+      start: () => void;
+      destroy: () => void;
+    } | null = null;
+    let currentScrollY = window.scrollY || window.pageYOffset || 0;
     let rafId: number | null = null;
+    let resizeObserver: ResizeObserver | null = null;
     let destroyed = false;
 
+    const stripBaseTransform = new WeakMap<HTMLElement, string>();
     const updateFilmStrips = (scrollY: number) => {
       const filmStrips = document.querySelectorAll('.parallax-strip');
       filmStrips.forEach((strip) => {
         const htmlStrip = strip as HTMLElement;
         const speed = parseFloat(htmlStrip.getAttribute('data-speed') || '0');
-        const yOffset = scrollY * speed;
-        if (!htmlStrip.hasAttribute('data-initial-transform')) {
+        if (!stripBaseTransform.has(htmlStrip)) {
           const transform = window.getComputedStyle(htmlStrip).getPropertyValue('transform');
-          htmlStrip.setAttribute('data-initial-transform', transform !== 'none' ? transform : '');
+          stripBaseTransform.set(htmlStrip, transform !== 'none' ? transform : '');
         }
-        const initialTransform = htmlStrip.getAttribute('data-initial-transform') || '';
-        htmlStrip.style.transform = `${initialTransform} translateY(${yOffset}px)`;
+        const initialTransform = stripBaseTransform.get(htmlStrip) || '';
+        htmlStrip.style.transform = `${initialTransform} translateY(${scrollY * speed}px)`;
       });
     };
 
-    if (!prefersReducedMotion) {
+    const onFullscreenChange = () => {
+      if (!lenisInstance) return;
+      if (document.fullscreenElement) {
+        lenisInstance.stop();
+      } else {
+        lenisInstance.start();
+        lenisInstance.resize();
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+
+    if (!prefersReducedMotion && !isCoarsePointer) {
       import('lenis')
         .then(({ default: Lenis }) => {
           if (destroyed) return;
           const lenis = new Lenis({
-            duration: 1.2,
+            duration: 1.05,
             easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+            smoothWheel: true,
+            syncTouch: false,
+            wheelMultiplier: 1,
           });
           lenisInstance = lenis;
+
           lenis.on('scroll', (e: { animatedScroll: number }) => {
-            lenisScrollY = e.animatedScroll;
-            updateFilmStrips(lenisScrollY);
+            currentScrollY = e.animatedScroll;
+            updateFilmStrips(currentScrollY);
           });
+
+          if (typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(() => lenis.resize());
+            resizeObserver.observe(document.body);
+          }
+
           const raf = (time: number) => {
             if (destroyed) return;
             lenis.raf(time);
@@ -120,8 +171,10 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
     }
 
     const onNativeScroll = () => {
-      lenisScrollY = window.scrollY || window.pageYOffset || 0;
-      updateFilmStrips(lenisScrollY);
+      currentScrollY = window.scrollY || window.pageYOffset || 0;
+      if (!lenisInstance) {
+        updateFilmStrips(currentScrollY);
+      }
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
 
@@ -601,7 +654,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             lastTime = time - (elapsed % fpsInterval);
 
             const maxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
-            const scrollProgress = lenisScrollY / maxScroll;
+            const scrollProgress = currentScrollY / maxScroll;
 
             const rtlNow = document.documentElement.dir === 'rtl';
             const dirSign = rtlNow ? -1 : 1;
@@ -636,8 +689,9 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
 
     return () => {
       destroyed = true;
-      fadeObserver?.disconnect();
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
       window.removeEventListener('scroll', onNativeScroll);
+      resizeObserver?.disconnect();
       if (heroVisual) {
         heroVisual.removeEventListener('mousemove', onMouseMove);
         heroVisual.removeEventListener('mouseleave', onMouseLeave);

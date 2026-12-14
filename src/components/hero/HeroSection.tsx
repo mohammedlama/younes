@@ -108,7 +108,7 @@ export function HeroSection({ settings, locale = 'en' }: HeroSectionProps) {
 
           <div className="hero-ctas fade-up delay-4">
             <Link href={settings.hero_primary_cta_href || '#studio'} className="btn btn-primary">
-              {settings.hero_primary_cta_text || 'Initiate Project'}
+              {settings.hero_primary_cta_text || dict.home.primaryCta}
             </Link>
             <a
               href={cvHref}
@@ -116,7 +116,7 @@ export function HeroSection({ settings, locale = 'en' }: HeroSectionProps) {
               target={settings.cv_object_key ? '_blank' : undefined}
               rel={settings.cv_object_key ? 'noopener noreferrer' : undefined}
             >
-              {settings.hero_secondary_cta_text || 'CV'}
+              {settings.hero_secondary_cta_text || dict.home.secondaryCta}
               <svg
                 viewBox="0 0 24 24"
                 width="16"
@@ -137,7 +137,7 @@ export function HeroSection({ settings, locale = 'en' }: HeroSectionProps) {
           <img src="/assets/brush_stroke.png" alt="" className="brush-stroke" />
           <img
             src={settings.portrait_url || '/assets/hero_portrait.png'}
-            alt="Younes Portrait"
+            alt={dict.accessibility.portraitAlt}
             className="portrait"
           />
 

@@ -2,8 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { uploadFileToR2 } from '@/components/admin/uploadHelpers';
+import { useLanguage } from '@/components/i18n/LanguageProvider';
 
 export default function AdminProfilePage() {
+  const { dict } = useLanguage();
+  const t = dict.admin.profile;
+
   const [fullName, setFullName] = useState('');
   const [professionalTitle, setProfessionalTitle] = useState('');
   const [bio, setBio] = useState('');
@@ -37,7 +41,7 @@ export default function AdminProfilePage() {
     try {
       const { publicUrl, objectKey } = await uploadFileToR2(file, 'portraits');
       setAvatarUrl(publicUrl || objectKey);
-      setToast({ type: 'success', text: 'Profile image uploaded to R2. Click Save to apply.' });
+      setToast({ type: 'success', text: t.imageUploaded });
     } catch (err) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Upload failed' });
     }
@@ -63,7 +67,7 @@ export default function AdminProfilePage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save profile');
-      setToast({ type: 'success', text: 'Profile updated.' });
+      setToast({ type: 'success', text: t.saved });
     } catch (err) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Save failed' });
     } finally {
@@ -71,18 +75,16 @@ export default function AdminProfilePage() {
     }
   };
 
-  if (loading) return <p style={{ color: '#9ca3af' }}>Loading profile...</p>;
+  if (loading) return <p style={{ color: '#9ca3af' }}>{t.loading}</p>;
 
   return (
     <div>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '20px' }}>
-        Profile Management
-      </h1>
+      <h1 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '20px' }}>{t.title}</h1>
       {toast ? <div className={`admin-toast ${toast.type}`}>{toast.text}</div> : null}
 
       <form onSubmit={handleSubmit} className="admin-card admin-form-grid">
         <div className="admin-field">
-          <label>Full Name</label>
+          <label>{t.fullName}</label>
           <input
             type="text"
             className="admin-input"
@@ -92,7 +94,7 @@ export default function AdminProfilePage() {
           />
         </div>
         <div className="admin-field">
-          <label>Professional Title</label>
+          <label>{t.professionalTitle}</label>
           <input
             type="text"
             className="admin-input"
@@ -101,7 +103,7 @@ export default function AdminProfilePage() {
           />
         </div>
         <div className="admin-field">
-          <label>Location</label>
+          <label>{t.location}</label>
           <input
             type="text"
             className="admin-input"
@@ -110,30 +112,33 @@ export default function AdminProfilePage() {
           />
         </div>
         <div className="admin-field">
-          <label>Contact Email</label>
+          <label>{t.contactEmail}</label>
           <input
             type="email"
             className="admin-input"
             value={contactEmail}
             onChange={(e) => setContactEmail(e.target.value)}
+            dir="ltr"
           />
         </div>
         <div className="admin-field">
-          <label>Phone Number</label>
+          <label>{t.phone}</label>
           <input
             type="text"
             className="admin-input"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
+            dir="ltr"
           />
         </div>
         <div className="admin-field">
-          <label>Profile Avatar URL or Upload to R2</label>
+          <label>{t.avatar}</label>
           <input
             type="text"
             className="admin-input"
             value={avatarUrl}
             onChange={(e) => setAvatarUrl(e.target.value)}
+            dir="ltr"
           />
           <input
             type="file"
@@ -143,7 +148,7 @@ export default function AdminProfilePage() {
           />
         </div>
         <div className="admin-field full">
-          <label>Biography</label>
+          <label>{t.bio}</label>
           <textarea
             className="admin-textarea"
             rows={4}
@@ -153,7 +158,7 @@ export default function AdminProfilePage() {
         </div>
         <div className="admin-field full">
           <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Profile'}
+            {saving ? dict.common.saving : t.saveBtn}
           </button>
         </div>
       </form>

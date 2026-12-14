@@ -96,7 +96,7 @@ export function FeaturedProjectsSection({
               key={project.id}
               href="/work"
               className={`reel-item small fade-up${index > 0 ? ` delay-${index}` : ''}`}
-              aria-label={`Open the work page for ${title}`}
+              aria-label={dict.accessibility.openProjectWork.replace('{title}', title)}
             >
               <div
                 className="reel-thumb"

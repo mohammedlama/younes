@@ -2,8 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { uploadFileToR2 } from '@/components/admin/uploadHelpers';
+import { useLanguage } from '@/components/i18n/LanguageProvider';
 
 export default function AdminHeroPage() {
+  const { dict } = useLanguage();
+  const t = dict.admin.hero;
+
   const [form, setForm] = useState({
     owner_name: 'YOUNES.',
     hero_label: '',
@@ -56,9 +60,9 @@ export default function AdminHeroPage() {
     try {
       const { publicUrl, objectKey } = await uploadFileToR2(file, 'portraits');
       setForm((prev) => ({ ...prev, portrait_url: publicUrl || objectKey }));
-      setToast({ type: 'success', text: 'Portrait uploaded to server. Click Save to apply.' });
+      setToast({ type: 'success', text: t.portraitUploaded });
     } catch (err) {
-      setToast({ type: 'error', text: err instanceof Error ? err.message : 'Upload failed' });
+      setToast({ type: 'error', text: err instanceof Error ? err.message : dict.common.saving });
     }
   };
 
@@ -67,9 +71,9 @@ export default function AdminHeroPage() {
     try {
       const { objectKey } = await uploadFileToR2(file, 'documents');
       setForm((prev) => ({ ...prev, cv_object_key: objectKey }));
-      setToast({ type: 'success', text: 'CV uploaded to server. Click Save to apply.' });
+      setToast({ type: 'success', text: t.cvUploaded });
     } catch (err) {
-      setToast({ type: 'error', text: err instanceof Error ? err.message : 'Upload failed' });
+      setToast({ type: 'error', text: err instanceof Error ? err.message : dict.common.saving });
     }
   };
 
@@ -85,7 +89,7 @@ export default function AdminHeroPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to update hero settings');
-      setToast({ type: 'success', text: 'Hero & narrative settings published.' });
+      setToast({ type: 'success', text: t.saved });
     } catch (err) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Save failed' });
     } finally {
@@ -93,18 +97,16 @@ export default function AdminHeroPage() {
     }
   };
 
-  if (loading) return <p style={{ color: '#9ca3af' }}>Loading hero settings...</p>;
+  if (loading) return <p style={{ color: '#9ca3af' }}>{t.loading}</p>;
 
   return (
     <div>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '20px' }}>
-        Hero &amp; Narrative Management
-      </h1>
+      <h1 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '20px' }}>{t.title}</h1>
       {toast ? <div className={`admin-toast ${toast.type}`}>{toast.text}</div> : null}
 
       <form onSubmit={handleSubmit} className="admin-card admin-form-grid">
         <div className="admin-field">
-          <label>Brand / Owner Name</label>
+          <label>{t.ownerName}</label>
           <input
             className="admin-input"
             value={form.owner_name}
@@ -113,7 +115,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Professional Label</label>
+          <label>{t.label}</label>
           <input
             className="admin-input"
             value={form.hero_label}
@@ -122,7 +124,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Main Heading (use newline for line break)</label>
+          <label>{t.mainHeading}</label>
           <textarea
             className="admin-textarea"
             rows={2}
@@ -132,7 +134,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Optional Subtitle</label>
+          <label>{t.subtitle}</label>
           <input
             className="admin-input"
             value={form.hero_subtitle}
@@ -140,7 +142,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field full">
-          <label>Hero Biography</label>
+          <label>{t.biography}</label>
           <textarea
             className="admin-textarea"
             rows={3}
@@ -150,7 +152,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Expertise 1 Title</label>
+          <label>{t.exp1Title}</label>
           <input
             className="admin-input"
             value={form.expertise_one_title}
@@ -159,7 +161,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Expertise 2 Title</label>
+          <label>{t.exp2Title}</label>
           <input
             className="admin-input"
             value={form.expertise_two_title}
@@ -168,7 +170,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Expertise 1 Description</label>
+          <label>{t.exp1Desc}</label>
           <textarea
             className="admin-textarea"
             rows={2}
@@ -178,7 +180,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Expertise 2 Description</label>
+          <label>{t.exp2Desc}</label>
           <textarea
             className="admin-textarea"
             rows={2}
@@ -188,11 +190,12 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Portrait Image URL (or upload to server)</label>
+          <label>{t.portrait}</label>
           <input
             className="admin-input"
             value={form.portrait_url}
             onChange={(e) => setForm({ ...form, portrait_url: e.target.value })}
+            dir="ltr"
           />
           <input
             type="file"
@@ -202,11 +205,12 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>CV File Key (or upload PDF to server)</label>
+          <label>{t.cvKey}</label>
           <input
             className="admin-input"
             value={form.cv_object_key}
             onChange={(e) => setForm({ ...form, cv_object_key: e.target.value })}
+            dir="ltr"
           />
           <input
             type="file"
@@ -216,15 +220,16 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field">
-          <label>Primary Button Destination</label>
+          <label>{t.primaryHref}</label>
           <input
             className="admin-input"
             value={form.hero_primary_cta_href}
             onChange={(e) => setForm({ ...form, hero_primary_cta_href: e.target.value })}
+            dir="ltr"
           />
         </div>
         <div className="admin-field">
-          <label>Narrative Heading</label>
+          <label>{t.narrativeHeading}</label>
           <textarea
             className="admin-textarea"
             rows={2}
@@ -233,7 +238,7 @@ export default function AdminHeroPage() {
           />
         </div>
         <div className="admin-field full">
-          <label>Narrative Description</label>
+          <label>{t.narrativeDesc}</label>
           <textarea
             className="admin-textarea"
             rows={3}
@@ -243,7 +248,7 @@ export default function AdminHeroPage() {
         </div>
         <div className="admin-field full">
           <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Hero & Narrative'}
+            {saving ? dict.common.saving : t.saveBtn}
           </button>
         </div>
       </form>

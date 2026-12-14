@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Eye, EyeOff, ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, ArrowLeft, ArrowRight, Lock, ShieldCheck } from 'lucide-react';
+import { useLanguage } from '@/components/i18n/LanguageProvider';
 import '../admin.css';
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const { locale, dict, setLocale } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -53,7 +55,7 @@ export default function AdminLoginPage() {
     setError('');
 
     if (siteKey && !tokenRef.current) {
-      setError('Please complete the security verification check.');
+      setError(dict.admin.login.turnstileRequired);
       return;
     }
 
@@ -72,7 +74,7 @@ export default function AdminLoginPage() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        setError(data.error || 'Login failed.');
+        setError(data.error || dict.admin.login.loginFailed);
         if (window.turnstile && widgetIdRef.current) {
           window.turnstile.reset(widgetIdRef.current);
           tokenRef.current = '';
@@ -90,7 +92,7 @@ export default function AdminLoginPage() {
       router.push(safeTarget);
       router.refresh();
     } catch {
-      setError('Network error while signing in.');
+      setError(dict.admin.login.networkError);
     } finally {
       setLoading(false);
     }
@@ -101,42 +103,60 @@ export default function AdminLoginPage() {
       <div className="login-backdrop-grid" aria-hidden="true" />
       <div className="login-ambient-glow" aria-hidden="true" />
 
+      <div className="login-lang-corner">
+        <div className="admin-lang-switcher" role="group" aria-label={dict.common.switchLanguage}>
+          <button
+            type="button"
+            className={`admin-lang-btn ${locale === 'en' ? 'active' : ''}`}
+            onClick={() => setLocale('en')}
+            aria-pressed={locale === 'en'}
+          >
+            EN
+          </button>
+          <button
+            type="button"
+            className={`admin-lang-btn ${locale === 'ar' ? 'active' : ''}`}
+            onClick={() => setLocale('ar')}
+            aria-pressed={locale === 'ar'}
+          >
+            AR
+          </button>
+        </div>
+      </div>
+
       <div className="login-shell">
         <div className="login-editorial-panel">
           <div className="login-kicker">
             <span className="login-live-dot" />
-            <span>YOUNES.STUDIO // CONTROL ROOM</span>
+            <span>{dict.admin.login.kicker}</span>
           </div>
 
           <h1 className="login-headline">
-            DIRECTOR&apos;S
+            {dict.admin.login.headline1}
             <br />
-            CONSOLE
+            {dict.admin.login.headline2}
           </h1>
 
-          <p className="login-subcopy">
-            Manage vertical reels, update bilingual portfolio copy, and curate featured productions
-            without touching source code.
-          </p>
+          <p className="login-subcopy">{dict.admin.login.subcopy}</p>
 
           <div className="login-meta-strip">
             <div className="login-meta-item">
               <ShieldCheck size={16} />
-              <span>Signed HTTP-Only Session</span>
+              <span>{dict.admin.login.badgeSession}</span>
             </div>
             <div className="login-meta-item">
               <Lock size={16} />
-              <span>Media Server Protected</span>
+              <span>{dict.admin.login.badgeStorage}</span>
             </div>
           </div>
         </div>
 
         <div className="login-card">
           <div className="login-card-header">
-            <div className="admin-brand-badge">Y</div>
+            <div className="admin-brand-badge">{locale === 'ar' ? 'ي' : 'Y'}</div>
             <div>
-              <div className="login-card-title">Administrator Sign In</div>
-              <div className="login-card-subtitle">Enter your studio credentials to continue</div>
+              <div className="login-card-title">{dict.admin.login.cardTitle}</div>
+              <div className="login-card-subtitle">{dict.admin.login.cardSubtitle}</div>
             </div>
           </div>
 
@@ -144,7 +164,7 @@ export default function AdminLoginPage() {
 
           <form onSubmit={handleSubmit} className="login-form">
             <div className="admin-field">
-              <label htmlFor="admin-email">Email Address</label>
+              <label htmlFor="admin-email">{dict.admin.login.emailLabel}</label>
               <input
                 id="admin-email"
                 type="email"
@@ -154,11 +174,12 @@ export default function AdminLoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
+                dir="ltr"
               />
             </div>
 
             <div className="admin-field">
-              <label htmlFor="admin-password">Password</label>
+              <label htmlFor="admin-password">{dict.admin.login.passwordLabel}</label>
               <div className="password-input-wrap">
                 <input
                   id="admin-password"
@@ -169,13 +190,18 @@ export default function AdminLoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   autoComplete="current-password"
+                  dir="ltr"
                 />
                 <button
                   type="button"
                   className="password-toggle-btn"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  title={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={
+                    showPassword ? dict.admin.login.hidePassword : dict.admin.login.showPassword
+                  }
+                  title={
+                    showPassword ? dict.admin.login.hidePassword : dict.admin.login.showPassword
+                  }
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -189,14 +215,14 @@ export default function AdminLoginPage() {
               className="admin-btn admin-btn-primary login-submit-btn"
               disabled={loading}
             >
-              {loading ? 'Authenticating...' : 'Enter Studio Dashboard'}
+              {loading ? dict.admin.login.signingIn : dict.admin.login.submit}
             </button>
           </form>
 
           <div className="login-footer-link">
             <Link href="/">
-              <ArrowLeft size={14} />
-              <span>Back to public portfolio</span>
+              {locale === 'ar' ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
+              <span>{dict.admin.login.backToSite}</span>
             </Link>
           </div>
         </div>

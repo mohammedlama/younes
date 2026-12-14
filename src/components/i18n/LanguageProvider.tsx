@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -26,6 +27,10 @@ interface LanguageContextValue {
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
+function persistLocaleCookie(locale: Locale) {
+  document.cookie = `locale=${locale}; path=/; max-age=31536000; SameSite=Lax`;
+}
+
 export function LanguageProvider({
   initialLocale,
   children,
@@ -37,17 +42,23 @@ export function LanguageProvider({
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
 
   useEffect(() => {
+    const hasCookie = document.cookie.split('; ').some((c) => c.startsWith('locale='));
+    if (hasCookie) {
+      localStorage.setItem('locale', initialLocale);
+      return;
+    }
+
     const saved = localStorage.getItem('locale');
     if (saved === 'en' || saved === 'ar') {
-      if (saved !== locale) {
+      persistLocaleCookie(saved);
+      if (saved !== initialLocale) {
         setLocaleState(saved);
-        document.cookie = `locale=${saved}; path=/; max-age=31536000; SameSite=Lax`;
         document.documentElement.lang = saved;
         document.documentElement.dir = getDirection(saved);
-        router.refresh();
+        startTransition(() => router.refresh());
       }
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [initialLocale, router]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -57,14 +68,17 @@ export function LanguageProvider({
   const setLocale = useCallback(
     (next: Locale) => {
       const normalized = normalizeLocale(next);
+      if (normalized === locale) return;
       setLocaleState(normalized);
       localStorage.setItem('locale', normalized);
-      document.cookie = `locale=${normalized}; path=/; max-age=31536000; SameSite=Lax`;
+      persistLocaleCookie(normalized);
       document.documentElement.lang = normalized;
       document.documentElement.dir = getDirection(normalized);
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     },
-    [router]
+    [locale, router]
   );
 
   const value = useMemo<LanguageContextValue>(
