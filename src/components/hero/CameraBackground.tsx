@@ -203,7 +203,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
     const canvas = canvasRef.current;
 
     if (enable3D && canvas && !prefersReducedMotion) {
-      import('three')
+      const startThree = () => import('three')
         .then((THREE) => {
           if (destroyed) return;
 
@@ -297,7 +297,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
           pmremGenerator.dispose();
 
           // -- Procedural PBR Texture Maps (Tiered resolution for performance) --
-          const texSize = deviceTier === 'low' ? 256 : 512;
+          const texSize = deviceTier === 'low' || isMobile ? 256 : 512;
 
           const createAnodizedGrainTexture = (size: number) => {
             const c = document.createElement('canvas');
@@ -453,9 +453,9 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             color: 0x1a1410,
             metalness: 0.1,
             roughness: 0.02,
-            transmission: deviceTier === 'low' ? 0.0 : 0.88,
+            transmission: deviceTier === 'low' || isMobile ? 0.0 : 0.88,
             transparent: true,
-            opacity: deviceTier === 'low' ? 0.78 : 1.0,
+            opacity: deviceTier === 'low' || isMobile ? 0.78 : 1.0,
             ior: 1.52,
             reflectivity: 0.95,
             iridescence: 0.85,
@@ -652,30 +652,63 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
           cameraModelGroup.rotation.x = 0.2;
           cameraModelGroup.position.x = basePosX;
 
+          let cachedMaxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
+          let needsRender = true;
+          let threeFrameId: number | null = null;
+          let lastFrameTime = performance.now();
+
+          const scheduleRender = () => {
+            needsRender = true;
+            if (threeFrameId === null && !destroyed) {
+              lastFrameTime = performance.now();
+              threeFrameId = requestAnimationFrame(animate);
+            }
+          };
+
           const onResize = () => {
             camera3D.aspect = window.innerWidth / window.innerHeight;
             camera3D.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
+            cachedMaxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
+            scheduleRender();
           };
           window.addEventListener('resize', onResize);
+          window.addEventListener('scroll', scheduleRender, { passive: true });
+          document.addEventListener('visibilitychange', scheduleRender);
 
-          // -- Render Loop --
-          let lastTime = 0;
-          const fpsInterval = deviceTier === 'low' ? 1000 / 30 : 1000 / 60;
-          let threeFrameId: number | null = null;
+          const docResizeObserver =
+            typeof ResizeObserver !== 'undefined'
+              ? new ResizeObserver(() => {
+                  cachedMaxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
+                  scheduleRender();
+                })
+              : null;
+          docResizeObserver?.observe(document.body);
+
+          const dirObserver = new MutationObserver(() => scheduleRender());
+          dirObserver.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['dir'],
+          });
+
+          // -- Delta-time normalized, demand-driven render loop (sleeps cleanly when idle) --
+          const minInterval = deviceTier === 'low' ? 1000 / 30 : 0;
+          let lastRenderTimestamp = 0;
 
           const animate = (time: number) => {
-            if (destroyed) return;
-            threeFrameId = requestAnimationFrame(animate);
+            threeFrameId = null;
+            if (destroyed || document.visibilityState !== 'visible') return;
 
-            if (document.visibilityState !== 'visible') return;
-            const elapsed = time - lastTime;
-            if (elapsed < fpsInterval) return;
-            lastTime = time - (elapsed % fpsInterval);
+            if (minInterval > 0 && time - lastRenderTimestamp < minInterval) {
+              threeFrameId = requestAnimationFrame(animate);
+              return;
+            }
+            lastRenderTimestamp = time;
 
-            const maxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
-            const scrollProgress = currentScrollY / maxScroll;
+            const dt = Math.min(0.05, Math.max(0.001, (time - lastFrameTime) / 1000));
+            lastFrameTime = time;
 
+            const scrollProgress = currentScrollY / cachedMaxScroll;
             const rtlNow = document.documentElement.dir === 'rtl';
             const dirSign = rtlNow ? -1 : 1;
             const targetRotY = (rtlNow ? 0.5 : -0.5) + scrollProgress * Math.PI * 2.5 * dirSign;
@@ -683,19 +716,50 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             const targetPosX = (rtlNow ? -2 : 2) - Math.sin(scrollProgress * Math.PI * 2) * 4 * dirSign;
             const targetPosZ = Math.sin(scrollProgress * Math.PI) * 4;
 
-            const lerpFactor = 0.1;
-            cameraModelGroup.rotation.y += (targetRotY - cameraModelGroup.rotation.y) * lerpFactor;
-            cameraModelGroup.rotation.x += (targetRotX - cameraModelGroup.rotation.x) * lerpFactor;
-            cameraModelGroup.position.x += (targetPosX - cameraModelGroup.position.x) * lerpFactor;
-            cameraModelGroup.position.z += (targetPosZ - cameraModelGroup.position.z) * lerpFactor;
+            const lerpFactor = 1 - Math.exp(-8 * dt);
+            const dRotY = targetRotY - cameraModelGroup.rotation.y;
+            const dRotX = targetRotX - cameraModelGroup.rotation.x;
+            const dPosX = targetPosX - cameraModelGroup.position.x;
+            const dPosZ = targetPosZ - cameraModelGroup.position.z;
+
+            cameraModelGroup.rotation.y += dRotY * lerpFactor;
+            cameraModelGroup.rotation.x += dRotX * lerpFactor;
+            cameraModelGroup.position.x += dPosX * lerpFactor;
+            cameraModelGroup.position.z += dPosZ * lerpFactor;
 
             renderer.render(scene, camera3D);
+
+            const stillMoving =
+              Math.abs(dRotY) > 0.0005 ||
+              Math.abs(dRotX) > 0.0005 ||
+              Math.abs(dPosX) > 0.0005 ||
+              Math.abs(dPosZ) > 0.0005;
+
+            if (stillMoving || needsRender) {
+              needsRender = false;
+              threeFrameId = requestAnimationFrame(animate);
+            }
           };
-          threeFrameId = requestAnimationFrame(animate);
+          scheduleRender();
 
           threeCleanup = () => {
             window.removeEventListener('resize', onResize);
+            window.removeEventListener('scroll', scheduleRender);
+            document.removeEventListener('visibilitychange', scheduleRender);
+            docResizeObserver?.disconnect();
+            dirObserver.disconnect();
             if (threeFrameId !== null) cancelAnimationFrame(threeFrameId);
+
+            scene.traverse((obj) => {
+              const mesh = obj as { geometry?: { dispose: () => void }; material?: { dispose: () => void } | Array<{ dispose: () => void }> };
+              mesh.geometry?.dispose?.();
+              if (Array.isArray(mesh.material)) {
+                mesh.material.forEach((m) => m.dispose?.());
+              } else {
+                mesh.material?.dispose?.();
+              }
+            });
+
             pmremRT.dispose();
             grainTex.dispose();
             rubberTex.dispose();
@@ -705,6 +769,17 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
           };
         })
         .catch(() => {});
+
+      const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+      if (ric) {
+        ric(() => {
+          if (!destroyed) void startThree();
+        }, { timeout: 600 });
+      } else {
+        setTimeout(() => {
+          if (!destroyed) void startThree();
+        }, 60);
+      }
     }
 
     return () => {

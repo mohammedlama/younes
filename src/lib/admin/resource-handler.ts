@@ -1,4 +1,4 @@
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import type { ZodTypeAny } from 'zod';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -30,6 +30,7 @@ export const COLLECTION_RESOURCES = {
 export type CollectionResourceKey = keyof typeof COLLECTION_RESOURCES;
 
 export function revalidatePublicSite() {
+  revalidateTag('portfolio');
   revalidatePath('/');
   revalidatePath('/work');
   revalidatePath('/about');

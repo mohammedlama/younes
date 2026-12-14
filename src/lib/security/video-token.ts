@@ -19,7 +19,12 @@ export function signVideoPlaybackToken(
   videoId: number,
   ttlSeconds = DEFAULT_PLAYBACK_TTL_SECONDS
 ): { exp: number; sig: string } {
-  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  // Bucket to 5-minute boundaries for default TTL so URLs remain cache-stable across language/route re-renders
+  const now = Math.floor(Date.now() / 1000);
+  const exp =
+    ttlSeconds === DEFAULT_PLAYBACK_TTL_SECONDS
+      ? Math.ceil(now / 300) * 300 + DEFAULT_PLAYBACK_TTL_SECONDS
+      : now + ttlSeconds;
   const payload = `video:${videoId}:${exp}`;
   const sig = crypto
     .createHmac('sha256', getVideoSigningSecret())

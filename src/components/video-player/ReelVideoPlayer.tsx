@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/components/i18n/LanguageProvider';
 import type { Video } from '@/types/database';
 
@@ -14,10 +14,45 @@ function getVimeoEmbedUrl(url: string): string {
   return match ? `https://player.vimeo.com/video/${match[1]}?autoplay=1` : url;
 }
 
-export function ReelVideoPlayer({ video }: { video: Video }) {
+export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video: Video }) {
   const { dict } = useLanguage();
+  const cardRef = useRef<HTMLElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [isActivated, setIsActivated] = useState(video.provider === 'mp4');
+  const [isNearViewport, setIsNearViewport] = useState(false);
+  const [isActivated, setIsActivated] = useState(false);
+
+  // Lazy-activate MP4 streams only when the reel card scrolls near/into the viewport,
+  // preventing 12+ simultaneous HTTP 206 video probes on initial /work load.
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || !window.IntersectionObserver) {
+      setIsNearViewport(true);
+      if (video.provider === 'mp4') setIsActivated(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setIsNearViewport(true);
+            if (video.provider === 'mp4') {
+              setIsActivated(true);
+            }
+          } else {
+            const el = videoRef.current;
+            if (el && !el.paused) {
+              el.pause();
+            }
+          }
+        });
+      },
+      { rootMargin: '220px 0px', threshold: 0.01 }
+    );
+
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [video.provider]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -33,7 +68,7 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
 
     el.addEventListener('play', handlePlay);
     return () => el.removeEventListener('play', handlePlay);
-  }, []);
+  }, [isActivated]);
 
   useEffect(() => {
     if (!isActivated || video.provider !== 'cloudflare_stream') return;
@@ -74,7 +109,7 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
   }, [isActivated, video.provider, video.video_url]);
 
   return (
-    <article className="reel-card">
+    <article className="reel-card" ref={cardRef}>
       <div className="reel-card-player">
         {!isActivated ? (
           <button
@@ -87,7 +122,7 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
               height: '100%',
               border: 0,
               padding: 0,
-              background: '#000',
+              background: '#0a0a0d',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -138,7 +173,7 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
         ) : (
           <video
             ref={videoRef}
-            src={video.provider === 'mp4' ? video.video_url : undefined}
+            src={video.provider === 'mp4' && isNearViewport ? video.video_url : undefined}
             poster={video.thumbnail_url || undefined}
             controls
             playsInline
@@ -171,4 +206,4 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
       <div className="reel-card-caption">{video.name}</div>
     </article>
   );
-}
+});

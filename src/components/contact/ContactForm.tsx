@@ -17,9 +17,12 @@ declare global {
           sitekey: string;
           size?: 'normal' | 'compact' | 'flexible';
           theme?: 'light' | 'dark' | 'auto';
+          execution?: 'render' | 'execute';
+          retry?: 'auto' | 'never';
           callback?: (token: string) => void;
-          'error-callback'?: () => void;
+          'error-callback'?: () => boolean | void;
           'expired-callback'?: () => void;
+          'timeout-callback'?: () => void;
         }
       ) => string;
       execute: (widgetId: string) => void;
@@ -35,34 +38,69 @@ export function ContactForm({ title, pill }: ContactFormProps) {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [honey, setHoney] = useState('');
+  const [shouldMountTurnstile, setShouldMountTurnstile] = useState(false);
   const [status, setStatus] = useState<{ text: string; state: '' | 'loading' | 'success' | 'error' }>({
     text: '',
     state: '',
   });
   const [submitting, setSubmitting] = useState(false);
 
+  const blockRef = useRef<HTMLDivElement | null>(null);
   const holderRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const tokenRef = useRef<string>('');
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
 
+  // Only mount Turnstile once the Contact section scrolls near/into viewport or is focused,
+  // avoiding offscreen/hidden iframe handshakes that cause postMessage & 300010/300030 hangs.
   useEffect(() => {
-    if (!siteKey || !holderRef.current) return;
+    if (!siteKey || shouldMountTurnstile) return;
+    const node = blockRef.current;
+    if (!node || !window.IntersectionObserver) {
+      setShouldMountTurnstile(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShouldMountTurnstile(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '250px 0px', threshold: 0.01 }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [siteKey, shouldMountTurnstile]);
+
+  useEffect(() => {
+    if (!siteKey || !shouldMountTurnstile || !holderRef.current) return;
     let cancelled = false;
+    const container = holderRef.current;
 
     const initWidget = () => {
-      if (cancelled || !window.turnstile || !holderRef.current || widgetIdRef.current) return;
-      widgetIdRef.current = window.turnstile.render(holderRef.current, {
+      if (cancelled || !window.turnstile || !container || widgetIdRef.current) return;
+      if (container.childElementCount > 0) {
+        container.innerHTML = '';
+      }
+      widgetIdRef.current = window.turnstile.render(container, {
         sitekey: siteKey,
         size: 'flexible',
         theme: 'auto',
+        retry: 'never',
         callback: (token: string) => {
           tokenRef.current = token;
         },
         'error-callback': () => {
           tokenRef.current = '';
+          return true;
         },
         'expired-callback': () => {
+          tokenRef.current = '';
+        },
+        'timeout-callback': () => {
           tokenRef.current = '';
         },
       });
@@ -87,12 +125,18 @@ export function ContactForm({ title, pill }: ContactFormProps) {
 
     return () => {
       cancelled = true;
+      const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile-script="true"]');
+      existing?.removeEventListener('load', initWidget);
       if (window.turnstile && widgetIdRef.current) {
-        window.turnstile.remove(widgetIdRef.current);
+        try {
+          window.turnstile.remove(widgetIdRef.current);
+        } catch {
+          // Ignore already-removed widget cleanup errors
+        }
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey]);
+  }, [siteKey, shouldMountTurnstile]);
 
   const sendPayload = async (turnstileToken: string) => {
     setSubmitting(true);
@@ -118,7 +162,11 @@ export function ContactForm({ title, pill }: ContactFormProps) {
           state: 'error',
         });
         if (window.turnstile && widgetIdRef.current) {
-          window.turnstile.reset(widgetIdRef.current);
+          try {
+            window.turnstile.reset(widgetIdRef.current);
+          } catch {
+            // Ignore reset failure
+          }
           tokenRef.current = '';
         }
         return;
@@ -130,7 +178,11 @@ export function ContactForm({ title, pill }: ContactFormProps) {
       tokenRef.current = '';
       setStatus({ text: dict.validation.successMessage, state: 'success' });
       if (window.turnstile && widgetIdRef.current) {
-        window.turnstile.reset(widgetIdRef.current);
+        try {
+          window.turnstile.reset(widgetIdRef.current);
+        } catch {
+          // Ignore reset failure
+        }
       }
     } catch {
       setStatus({ text: dict.validation.networkError, state: 'error' });
@@ -142,6 +194,7 @@ export function ContactForm({ title, pill }: ContactFormProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (!shouldMountTurnstile) setShouldMountTurnstile(true);
 
     if (!name.trim()) {
       setStatus({ text: dict.validation.nameRequired, state: 'error' });
@@ -174,7 +227,14 @@ export function ContactForm({ title, pill }: ContactFormProps) {
   const arrow = locale === 'ar' ? '←' : '→';
 
   return (
-    <div className="contact-block fade-up delay-1" id="studio">
+    <div
+      ref={blockRef}
+      className="contact-block fade-up delay-1"
+      id="studio"
+      onFocusCapture={() => {
+        if (!shouldMountTurnstile) setShouldMountTurnstile(true);
+      }}
+    >
       <h2 className="contact-title">
         {firstLine}{' '}
         <br />
@@ -230,7 +290,9 @@ export function ContactForm({ title, pill }: ContactFormProps) {
           />
         </div>
 
-        {siteKey ? <div ref={holderRef} style={{ margin: '4px 0 8px' }} /> : null}
+        {siteKey && shouldMountTurnstile ? (
+          <div ref={holderRef} style={{ margin: '4px 0 8px', minHeight: '65px' }} />
+        ) : null}
 
         <button type="submit" className="btn btn-dark submit-btn" disabled={submitting}>
           {submitting ? dict.contact.sending : dict.contact.submit} {arrow}

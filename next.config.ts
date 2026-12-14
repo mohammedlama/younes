@@ -42,6 +42,7 @@ const nextConfig: NextConfig = {
       'https://*.cloudflarestream.com',
       'https://videodelivery.net',
       'https://*.r2.dev',
+      'https://*.r2.cloudflarestorage.com',
       r2Base,
       streamDomain,
     ]
@@ -74,7 +75,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Cross-Origin-Opener-Policy',
-            value: 'same-origin',
+            value: 'same-origin-allow-popups',
           },
           {
             key: 'X-Permitted-Cross-Domain-Policies',
