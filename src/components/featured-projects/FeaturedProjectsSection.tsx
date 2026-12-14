@@ -65,7 +65,12 @@ export function FeaturedProjectsSection({
           {titleLines.map((line, i) => (
             <span key={i}>
               {line}
-              {i < titleLines.length - 1 ? <br /> : null}
+              {i < titleLines.length - 1 ? (
+                <>
+                  {' '}
+                  <br />
+                </>
+              ) : null}
             </span>
           ))}
         </h2>

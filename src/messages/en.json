@@ -93,6 +93,8 @@
     "intro": "Organized reel sets in 9:16 format, grouped by theme and laid out three across on desktop.",
     "empty": "No published reels are available yet.",
     "loading": "Loading reels...",
+    "reelsCount": "{count} Reels",
+    "testimonialTitle": "Client Testimonial",
     "categories": {
       "freelancing": "Freelancing",
       "business": "Business",
@@ -128,7 +130,8 @@
     "networkError": "Network error. Please try again.",
     "nameRequired": "Please enter your name.",
     "emailInvalid": "Please enter a valid email address.",
-    "messageRequired": "Please enter your project details."
+    "messageRequired": "Please enter your project details.",
+    "turnstileRequired": "Please complete the security check before sending."
   },
   "admin": {
     "brandRole": "CONTROL ROOM",

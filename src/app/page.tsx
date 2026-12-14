@@ -22,10 +22,13 @@ export default async function HomePage() {
   const linkedinUrl =
     socialLinks.find((s) => s.platform.toLowerCase().includes('linkedin'))?.url ||
     'https://linkedin.com/in/younes-mammeri-8a32aa353';
-  const youtubeUrl =
-    socialLinks.find((s) => s.platform.toLowerCase().includes('youtube'))?.url || '#';
+  const youtubeUrl = socialLinks.find((s) => s.platform.toLowerCase().includes('youtube'))?.url;
+  const instagramUrl = socialLinks.find((s) => s.platform.toLowerCase().includes('instagram'))?.url;
   const narrativeLines = (settings.narrative_title || dict.home.narrativeTitle).split('\n');
   const arrow = locale === 'ar' ? '←' : '→';
+  const narrativeCtaHref = /^(\/|#|https?:\/\/)/i.test(settings.narrative_cta_href || '')
+    ? settings.narrative_cta_href
+    : '/work';
 
   return (
     <>
@@ -49,13 +52,16 @@ export default async function HomePage() {
               &bull; {settings.phone}
             </a>
           ) : null}
-          <a
-            href={youtubeUrl}
-            target={youtubeUrl !== '#' ? '_blank' : undefined}
-            rel="noopener noreferrer"
-          >
-            &bull; {dict.home.youtube}
-          </a>
+          {youtubeUrl && youtubeUrl !== '#' ? (
+            <a href={youtubeUrl} target="_blank" rel="noopener noreferrer">
+              &bull; {dict.home.youtube}
+            </a>
+          ) : null}
+          {instagramUrl && instagramUrl !== '#' ? (
+            <a href={instagramUrl} target="_blank" rel="noopener noreferrer">
+              &bull; {dict.home.instagram}
+            </a>
+          ) : null}
         </div>
         <div className="email-link" dir="ltr">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -74,14 +80,19 @@ export default async function HomePage() {
               {narrativeLines.map((line, i) => (
                 <span key={i}>
                   {line}
-                  {i < narrativeLines.length - 1 ? <br /> : null}
+                  {i < narrativeLines.length - 1 ? (
+                    <>
+                      {' '}
+                      <br />
+                    </>
+                  ) : null}
                 </span>
               ))}
             </h2>
           </div>
           <div className="narrative-right">
             <p>{settings.narrative_description}</p>
-            <Link href={settings.narrative_cta_href || '/work'} className="btn btn-dark">
+            <Link href={narrativeCtaHref || '/work'} className="btn btn-dark">
               {settings.narrative_cta_text || dict.home.narrativeCta} {arrow}
             </Link>
           </div>

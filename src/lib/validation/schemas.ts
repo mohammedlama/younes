@@ -36,7 +36,16 @@ export const heroSettingsSchema = z.object({
   expertise_two_description: z.string().trim().min(1).max(500),
   portrait_url: z.string().trim().max(500),
   cv_object_key: z.string().trim().max(300).default(''),
-  hero_primary_cta_href: z.string().trim().min(1).max(300).default('#studio'),
+  hero_primary_cta_href: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .default('#studio')
+    .refine(
+      (val) => /^(#|\/|https?:\/\/|mailto:|tel:)/i.test(val),
+      'Destination must start with #, /, https://, http://, mailto:, or tel:'
+    ),
   narrative_title: z.string().trim().max(120).optional(),
   narrative_description: z.string().trim().max(1000).optional(),
 });

@@ -94,7 +94,7 @@ export function Navbar({ ownerName }: NavbarProps) {
                 href={item.href}
                 className={`nav-item ${item.active ? 'active' : ''}`}
               >
-                <span className="nav-title">{item.title}</span>
+                <span className="nav-title">{item.title}</span>{' '}
                 <span className="nav-subtitle">{item.sub}</span>
               </Link>
             ))}

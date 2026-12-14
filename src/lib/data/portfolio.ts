@@ -187,6 +187,22 @@ function getFallbackTestimonial(locale: Locale): Testimonial {
   };
 }
 
+export function formatCleanVideoTitle(rawTitle: string, locale: Locale = 'en'): string {
+  const dict = getDictionary(locale);
+  const cleaned = rawTitle
+    .replace(/\.[a-z0-9]{2,4}$/i, '')
+    .replace(/#\S+/g, ' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]+/gu, ' ')
+    .replace(/[_\s]+/g, ' ')
+    .trim();
+
+  if (!cleaned || /^testimonial\s*(edited)?$/i.test(cleaned)) {
+    return dict.work.testimonialTitle;
+  }
+
+  return cleaned;
+}
+
 function enrichVideoForPlayback(video: Video, locale: Locale): Video {
   let base = video;
 
@@ -205,13 +221,17 @@ function enrichVideoForPlayback(video: Video, locale: Locale): Video {
   }
 
   if (locale === 'ar') {
+    const arName = base.name_ar?.trim();
     return {
       ...base,
-      name: base.name_ar?.trim() || base.name,
+      name: arName || formatCleanVideoTitle(base.name, 'ar'),
       description: base.description_ar?.trim() || base.description,
     };
   }
-  return base;
+  return {
+    ...base,
+    name: formatCleanVideoTitle(base.name, 'en'),
+  };
 }
 
 function localizePortfolioSettings(raw: PortfolioSettings, locale: Locale): PortfolioSettings {

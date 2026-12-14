@@ -15,13 +15,16 @@ declare global {
         container: HTMLElement,
         options: {
           sitekey: string;
-          size?: string;
+          size?: 'normal' | 'compact' | 'flexible';
+          theme?: 'light' | 'dark' | 'auto';
           callback?: (token: string) => void;
           'error-callback'?: () => void;
+          'expired-callback'?: () => void;
         }
       ) => string;
       execute: (widgetId: string) => void;
       reset: (widgetId: string) => void;
+      remove: (widgetId: string) => void;
     };
   }
 }
@@ -45,38 +48,50 @@ export function ContactForm({ title, pill }: ContactFormProps) {
 
   useEffect(() => {
     if (!siteKey || !holderRef.current) return;
+    let cancelled = false;
 
     const initWidget = () => {
-      if (window.turnstile && holderRef.current && !widgetIdRef.current) {
-        widgetIdRef.current = window.turnstile.render(holderRef.current, {
-          sitekey: siteKey,
-          size: 'invisible',
-          callback: (token: string) => {
-            tokenRef.current = token;
-          },
-          'error-callback': () => {
-            tokenRef.current = '';
-          },
-        });
-      }
+      if (cancelled || !window.turnstile || !holderRef.current || widgetIdRef.current) return;
+      widgetIdRef.current = window.turnstile.render(holderRef.current, {
+        sitekey: siteKey,
+        size: 'flexible',
+        theme: 'auto',
+        callback: (token: string) => {
+          tokenRef.current = token;
+        },
+        'error-callback': () => {
+          tokenRef.current = '';
+        },
+        'expired-callback': () => {
+          tokenRef.current = '';
+        },
+      });
     };
 
     if (window.turnstile) {
       initWidget();
     } else {
-      const existing = document.querySelector('script[data-turnstile-script="true"]');
+      const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile-script="true"]');
       if (!existing) {
         const script = document.createElement('script');
         script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
         script.async = true;
         script.defer = true;
         script.dataset.turnstileScript = 'true';
-        script.onload = initWidget;
+        script.addEventListener('load', initWidget);
         document.head.appendChild(script);
       } else {
         existing.addEventListener('load', initWidget);
       }
     }
+
+    return () => {
+      cancelled = true;
+      if (window.turnstile && widgetIdRef.current) {
+        window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null;
+      }
+    };
   }, [siteKey]);
 
   const sendPayload = async (turnstileToken: string) => {
@@ -102,6 +117,10 @@ export function ContactForm({ title, pill }: ContactFormProps) {
           text: data.error || dict.validation.errorGeneric,
           state: 'error',
         });
+        if (window.turnstile && widgetIdRef.current) {
+          window.turnstile.reset(widgetIdRef.current);
+          tokenRef.current = '';
+        }
         return;
       }
 
@@ -137,19 +156,18 @@ export function ContactForm({ title, pill }: ContactFormProps) {
       return;
     }
 
-    if (siteKey && window.turnstile && widgetIdRef.current && !tokenRef.current) {
-      window.turnstile.execute(widgetIdRef.current);
-      setTimeout(() => {
-        void sendPayload(tokenRef.current);
-      }, 400);
+    if (siteKey && !tokenRef.current) {
+      setStatus({ text: dict.validation.turnstileRequired, state: 'error' });
       return;
     }
 
     await sendPayload(tokenRef.current);
   };
 
-  const resolvedTitle = title || `${dict.contact.titleLine1} ${dict.contact.titleLine2}`;
-  const resolvedPill = pill || dict.contact.pill;
+  const resolvedTitle = (title || `${dict.contact.titleLine1} ${dict.contact.titleLine2}`)
+    .replace(/\s+/g, ' ')
+    .trim();
+  const resolvedPill = (pill || dict.contact.pill).trim();
   const titleParts = resolvedTitle.split(' ');
   const firstLine = titleParts.slice(0, locale === 'ar' ? 1 : 2).join(' ');
   const secondLine = titleParts.slice(locale === 'ar' ? 1 : 2).join(' ') || dict.contact.titleLine2;
@@ -158,9 +176,9 @@ export function ContactForm({ title, pill }: ContactFormProps) {
   return (
     <div className="contact-block fade-up delay-1" id="studio">
       <h2 className="contact-title">
-        {firstLine}
+        {firstLine}{' '}
         <br />
-        {secondLine}
+        {secondLine}{' '}
         <span className="pill">{resolvedPill}</span>
       </h2>
 
@@ -175,12 +193,12 @@ export function ContactForm({ title, pill }: ContactFormProps) {
           value={honey}
           onChange={(e) => setHoney(e.target.value)}
         />
-        <div ref={holderRef} aria-hidden="true" />
 
         <div className="form-group">
           <input
             type="text"
             name="name"
+            aria-label={dict.contact.namePlaceholder}
             placeholder={dict.contact.namePlaceholder}
             autoComplete="name"
             required
@@ -192,6 +210,7 @@ export function ContactForm({ title, pill }: ContactFormProps) {
           <input
             type="email"
             name="email"
+            aria-label={dict.contact.emailPlaceholder}
             placeholder={dict.contact.emailPlaceholder}
             autoComplete="email"
             required
@@ -202,6 +221,7 @@ export function ContactForm({ title, pill }: ContactFormProps) {
         <div className="form-group">
           <textarea
             name="message"
+            aria-label={dict.contact.messagePlaceholder}
             placeholder={dict.contact.messagePlaceholder}
             rows={5}
             required
@@ -209,6 +229,9 @@ export function ContactForm({ title, pill }: ContactFormProps) {
             onChange={(e) => setMessage(e.target.value)}
           />
         </div>
+
+        {siteKey ? <div ref={holderRef} style={{ margin: '4px 0 8px' }} /> : null}
+
         <button type="submit" className="btn btn-dark submit-btn" disabled={submitting}>
           {submitting ? dict.contact.sending : dict.contact.submit} {arrow}
         </button>

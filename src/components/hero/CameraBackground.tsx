@@ -102,6 +102,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
     let lenisInstance: {
       raf: (t: number) => void;
       resize: () => void;
+      scrollTo: (target: string | number | HTMLElement, options?: { offset?: number; immediate?: boolean }) => void;
       stop: () => void;
       start: () => void;
       destroy: () => void;
@@ -177,6 +178,25 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
       }
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
+
+    const onAnchorClick = (e: MouseEvent) => {
+      const anchor = (e.target as HTMLElement | null)?.closest('a[href^="#"]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const hash = anchor.getAttribute('href');
+      if (!hash || hash === '#') return;
+      const target = document.querySelector<HTMLElement>(hash);
+      if (!target) return;
+      e.preventDefault();
+      if (lenisInstance) {
+        lenisInstance.scrollTo(target, { offset: -96 });
+      } else {
+        target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+      }
+      if (window.location.hash !== hash) {
+        window.history.pushState(null, '', hash);
+      }
+    };
+    document.addEventListener('click', onAnchorClick);
 
     // 4. Three.js Cinema Camera (Detailed PBR materials, procedural maps, preserved silhouette & motion)
     let threeCleanup: (() => void) | null = null;
@@ -689,6 +709,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
 
     return () => {
       destroyed = true;
+      document.removeEventListener('click', onAnchorClick);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       window.removeEventListener('scroll', onNativeScroll);
       resizeObserver?.disconnect();

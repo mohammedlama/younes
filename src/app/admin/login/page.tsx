@@ -23,11 +23,13 @@ export default function AdminLoginPage() {
 
   useEffect(() => {
     if (!siteKey || !turnstileRef.current) return;
+    let cancelled = false;
 
     const init = () => {
-      if (window.turnstile && turnstileRef.current && !widgetIdRef.current) {
+      if (!cancelled && window.turnstile && turnstileRef.current && !widgetIdRef.current) {
         widgetIdRef.current = window.turnstile.render(turnstileRef.current, {
           sitekey: siteKey,
+          theme: 'dark',
           callback: (token: string) => {
             tokenRef.current = token;
           },
@@ -41,13 +43,27 @@ export default function AdminLoginPage() {
     if (window.turnstile) {
       init();
     } else {
-      const script = document.createElement('script');
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.async = true;
-      script.defer = true;
-      script.onload = init;
-      document.head.appendChild(script);
+      const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile-script="true"]');
+      if (!existing) {
+        const script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.dataset.turnstileScript = 'true';
+        script.addEventListener('load', init);
+        document.head.appendChild(script);
+      } else {
+        existing.addEventListener('load', init);
+      }
     }
+
+    return () => {
+      cancelled = true;
+      if (window.turnstile && widgetIdRef.current) {
+        window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null;
+      }
+    };
   }, [siteKey]);
 
   const handleSubmit = async (e: FormEvent) => {

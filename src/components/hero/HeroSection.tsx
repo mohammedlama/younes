@@ -24,10 +24,26 @@ function renderBiography(bio: string, highlightPhrase: string) {
   );
 }
 
+function resolveSafeHref(rawHref: string | undefined, fallback = '#studio'): string {
+  const trimmed = (rawHref || '').trim();
+  if (
+    trimmed.startsWith('#') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('mailto:') ||
+    trimmed.startsWith('tel:')
+  ) {
+    return trimmed;
+  }
+  return fallback;
+}
+
 export function HeroSection({ settings, locale = 'en' }: HeroSectionProps) {
   const dict = getDictionary(locale);
   const titleLines = settings.hero_title.split('\n');
   const cvHref = settings.cv_object_key ? '/api/public/cv' : '#studio';
+  const primaryCtaHref = resolveSafeHref(settings.hero_primary_cta_href, '#studio');
 
   return (
     <section className="hero" id="home">
@@ -70,7 +86,12 @@ export function HeroSection({ settings, locale = 'en' }: HeroSectionProps) {
             {titleLines.map((line, idx) => (
               <span key={idx}>
                 {line}
-                {idx < titleLines.length - 1 ? <br /> : null}
+                {idx < titleLines.length - 1 ? (
+                  <>
+                    {' '}
+                    <br />
+                  </>
+                ) : null}
               </span>
             ))}
             <span className="title-icon">
@@ -107,7 +128,7 @@ export function HeroSection({ settings, locale = 'en' }: HeroSectionProps) {
           </div>
 
           <div className="hero-ctas fade-up delay-4">
-            <Link href={settings.hero_primary_cta_href || '#studio'} className="btn btn-primary">
+            <Link href={primaryCtaHref} className="btn btn-primary">
               {settings.hero_primary_cta_text || dict.home.primaryCta}
             </Link>
             <a
@@ -134,7 +155,12 @@ export function HeroSection({ settings, locale = 'en' }: HeroSectionProps) {
         </div>
 
         <div className="hero-visual fade-in delay-2">
-          <img src="/assets/brush_stroke.png" alt="" className="brush-stroke" />
+          <img
+            src="/assets/brush_stroke.png"
+            alt=""
+            aria-hidden="true"
+            className="brush-stroke"
+          />
           <img
             src={settings.portrait_url || '/assets/hero_portrait.png'}
             alt={dict.accessibility.portraitAlt}

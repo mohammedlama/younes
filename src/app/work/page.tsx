@@ -77,8 +77,9 @@ export default async function WorkPage() {
                 <div className="reel-group-header">
                   <h3>{category.name}</h3>
                   <span>
-                    {category.description ||
-                      categoryVideos.map((v) => v.name.replace(/\.[^.]+$/, '')).join(', ')}
+                    {category.description && !/^v\d+/i.test(category.description.trim())
+                      ? category.description
+                      : dict.work.reelsCount.replace('{count}', String(categoryVideos.length))}
                   </span>
                 </div>
                 <div className="reel-row">

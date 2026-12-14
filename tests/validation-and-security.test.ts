@@ -14,6 +14,7 @@ import {
 } from '@/lib/cloudflare/r2';
 import { createSignedStreamToken } from '@/lib/cloudflare/stream';
 import { getDictionary, getDirection, normalizeLocale } from '@/lib/i18n';
+import { formatCleanVideoTitle } from '@/lib/data/portfolio';
 import {
   extractR2VideoObjectKey,
   signVideoPlaybackToken,
@@ -179,5 +180,20 @@ describe('Signed Video Playback Protection', () => {
     expect(
       extractR2VideoObjectKey('https://pub-4c24e1ac52c44a3693eedccba8627446.r2.dev/documents/secret.pdf')
     ).toBeNull();
+  });
+});
+
+describe('Public Video Title Formatting', () => {
+  it('strips hashtags, emoji placeholders, file extensions, and cleans draft titles', () => {
+    expect(
+      formatCleanVideoTitle(
+        'Editing is an art and editors are artists 🧑_🎨 🖼️#videoediting #motiongraphics #videoeditor #m',
+        'en'
+      )
+    ).toBe('Editing is an art and editors are artists');
+
+    expect(formatCleanVideoTitle('Testimonial edited', 'en')).toBe('Client Testimonial');
+    expect(formatCleanVideoTitle('Testimonial edited', 'ar')).toBe('شهادة عميل');
+    expect(formatCleanVideoTitle('v21.mp4', 'en')).toBe('v21');
   });
 });
