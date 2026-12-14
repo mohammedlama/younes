@@ -9,7 +9,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   getDictionary,
   getDirection,
@@ -39,6 +39,7 @@ export function LanguageProvider({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
 
   useEffect(() => {
@@ -55,10 +56,9 @@ export function LanguageProvider({
         setLocaleState(saved);
         document.documentElement.lang = saved;
         document.documentElement.dir = getDirection(saved);
-        startTransition(() => router.refresh());
       }
     }
-  }, [initialLocale, router]);
+  }, [initialLocale]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -74,11 +74,16 @@ export function LanguageProvider({
       persistLocaleCookie(normalized);
       document.documentElement.lang = normalized;
       document.documentElement.dir = getDirection(normalized);
-      startTransition(() => {
-        router.refresh();
-      });
+
+      // Public pages hold both EN and AR views on the client for instant zero-lag switching;
+      // only server-rendered Admin routes need an RSC refresh.
+      if (pathname.startsWith('/admin')) {
+        startTransition(() => {
+          router.refresh();
+        });
+      }
     },
-    [locale, router]
+    [locale, pathname, router]
   );
 
   const value = useMemo<LanguageContextValue>(

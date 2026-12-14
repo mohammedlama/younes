@@ -16,6 +16,7 @@ import { createSignedStreamToken } from '@/lib/cloudflare/stream';
 import { getDictionary, getDirection, normalizeLocale } from '@/lib/i18n';
 import { formatCleanVideoTitle } from '@/lib/data/portfolio';
 import {
+  buildSignedVideoPlayUrl,
   extractR2VideoObjectKey,
   signVideoPlaybackToken,
   verifyVideoPlaybackToken,
@@ -166,6 +167,7 @@ describe('Signed Video Playback Protection', () => {
     expect(verifyVideoPlaybackToken(42, String(exp - 120), sig)).toBe(false);
     expect(verifyVideoPlaybackToken(42, String(Math.floor(Date.now() / 1000) - 10), sig)).toBe(false);
     expect(verifyVideoPlaybackToken(42, String(exp), 'tampered')).toBe(false);
+    expect(buildSignedVideoPlayUrl(42)).toBe(buildSignedVideoPlayUrl(42));
   });
 
   it('extracts safe R2 object keys and rejects non-R2 or traversal paths', () => {

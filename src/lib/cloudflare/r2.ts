@@ -308,30 +308,6 @@ export async function createR2PresignedDownloadUrl(
   return getSignedUrl(client, command, { expiresIn: expiresInSeconds });
 }
 
-export async function createR2PresignedPlaybackUrl(
-  objectKey: string,
-  expiresInSeconds = 180
-): Promise<string> {
-  if (
-    !objectKey ||
-    objectKey.includes('..') ||
-    !(isValidObjectKey(objectKey) || /^(videos|media)\/[a-zA-Z0-9 ._()\-]+$/.test(objectKey))
-  ) {
-    throw new Error('Invalid R2 playback key');
-  }
-
-  const client = getR2Client();
-  const bucket = getBucketName();
-
-  const command = new GetObjectCommand({
-    Bucket: bucket,
-    Key: objectKey,
-    ResponseContentDisposition: 'inline',
-  });
-
-  return getSignedUrl(client, command, { expiresIn: expiresInSeconds });
-}
-
 export async function deleteR2Object(objectKey: string): Promise<void> {
   if (!objectKey || !isValidObjectKey(objectKey)) {
     return;

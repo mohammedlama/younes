@@ -206,10 +206,10 @@ export async function handleCollectionDelete(resource: CollectionResourceKey, id
       .maybeSingle();
 
     if (existing?.stream_uid) {
-      await deleteStreamVideo(existing.stream_uid).catch(() => {});
+      await deleteStreamVideo(existing.stream_uid).catch(() => { });
     }
     if (existing?.thumbnail_object_key) {
-      await deleteR2Object(existing.thumbnail_object_key).catch(() => {});
+      await deleteR2Object(existing.thumbnail_object_key).catch(() => { });
     }
   }
 

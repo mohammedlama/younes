@@ -267,8 +267,21 @@ function localizePortfolioSettings(raw: PortfolioSettings, locale: Locale): Port
   };
 }
 
-const fetchRawPublicPortfolioData = unstable_cache(
-  async () => {
+interface RawPortfolioRows {
+  settings: PortfolioSettings | null;
+  siteSettings: SiteSettings | null;
+  statistics: Statistic[];
+  socialLinks: SocialLink[];
+  testimonials: Testimonial[];
+  featuredProjects: FeaturedProject[];
+  categories: VideoCategory[];
+  videos: Video[];
+  skills: Skill[];
+  documents: DocumentRecord[];
+}
+
+const fetchCachedRawPortfolio = unstable_cache(
+  async (): Promise<RawPortfolioRows> => {
     const db = createSupabaseAdminClient();
     const [
       settingsRes,
@@ -305,161 +318,168 @@ const fetchRawPublicPortfolioData = unstable_cache(
     ]);
 
     return {
-      settings: settingsRes.data,
-      site: siteRes.data,
-      stats: statsRes.data,
-      socials: socialsRes.data,
-      testimonials: testimonialsRes.data,
-      featured: featuredRes.data,
-      categories: categoriesRes.data,
-      videos: videosRes.data,
-      skills: skillsRes.data,
-      docs: docsRes.data,
+      settings: (settingsRes.data as PortfolioSettings) || null,
+      siteSettings: (siteRes.data as SiteSettings) || null,
+      statistics: (statsRes.data as Statistic[]) || [],
+      socialLinks: (socialsRes.data as SocialLink[]) || [],
+      testimonials: (testimonialsRes.data as Testimonial[]) || [],
+      featuredProjects: (featuredRes.data as FeaturedProject[]) || [],
+      categories: (categoriesRes.data as VideoCategory[]) || [],
+      videos: (videosRes.data as Video[]) || [],
+      skills: (skillsRes.data as Skill[]) || [],
+      documents: (docsRes.data as DocumentRecord[]) || [],
     };
   },
   ['public-portfolio-raw'],
-  { revalidate: 60, tags: ['portfolio'] }
+  { revalidate: 120, tags: ['portfolio'] }
 );
 
-export async function getPublicPortfolioData(
-  locale: Locale = 'en'
-): Promise<PublicPortfolioData> {
+function resolvePortfolioForLocale(raw: RawPortfolioRows, locale: Locale): PublicPortfolioData {
+  const t = getDictionary(locale);
+
+  const videos = raw.videos.map((v) => enrichVideoForPlayback(v, locale));
+  const featuredProjects = raw.featuredProjects.map((fp, idx) => ({
+    ...fp,
+    custom_title:
+      locale === 'ar'
+        ? fp.custom_title_ar?.trim() ||
+          (idx === 0 ? t.home.featured1Title : idx === 1 ? t.home.featured2Title : fp.custom_title)
+        : fp.custom_title,
+    custom_category:
+      locale === 'ar'
+        ? fp.custom_category_ar?.trim() ||
+          (idx === 0
+            ? t.home.featured1Category
+            : idx === 1
+              ? t.home.featured2Category
+              : fp.custom_category)
+        : fp.custom_category,
+    custom_description:
+      locale === 'ar'
+        ? fp.custom_description_ar?.trim() || fp.custom_description
+        : fp.custom_description,
+    video: fp.video ? enrichVideoForPlayback(fp.video, locale) : undefined,
+  }));
+
+  const categories = raw.categories.map((cat) => {
+    if (locale !== 'ar') return cat;
+    const slugKey = cat.slug as keyof typeof t.work.categories;
+    return {
+      ...cat,
+      name: cat.name_ar?.trim() || t.work.categories[slugKey] || cat.name,
+      description: cat.description_ar?.trim() || cat.description,
+    };
+  });
+
+  const fallbackStats = getFallbackStats(locale);
+  const statistics = raw.statistics.map((stat, idx) => ({
+    ...stat,
+    label:
+      locale === 'ar'
+        ? stat.label_ar?.trim() || fallbackStats[idx]?.label || stat.label
+        : stat.label,
+  }));
+
+  const rawTestimonial = raw.testimonials[0] || null;
+  const testimonial = rawTestimonial
+    ? {
+        ...rawTestimonial,
+        quote:
+          locale === 'ar'
+            ? rawTestimonial.quote_ar?.trim() || t.home.testimonialQuote
+            : rawTestimonial.quote,
+        author_name:
+          locale === 'ar'
+            ? rawTestimonial.author_name_ar?.trim() || t.home.testimonialAuthor
+            : rawTestimonial.author_name,
+        author_title:
+          locale === 'ar'
+            ? rawTestimonial.author_title_ar?.trim() || t.home.testimonialRole
+            : rawTestimonial.author_title,
+      }
+    : null;
+
+  const rawSettings = raw.settings || getFallbackSettings('en');
+  const rawSite = raw.siteSettings || getFallbackSiteSettings('en');
+  const siteSettings: SiteSettings =
+    locale === 'ar'
+      ? {
+          ...rawSite,
+          site_title: rawSite.site_title_ar?.trim() || t.work.pageTitle,
+          privacy_policy: rawSite.privacy_policy_ar?.trim() || t.legal.privacyDefault,
+          terms_of_service: rawSite.terms_of_service_ar?.trim() || t.legal.termsDefault,
+        }
+      : rawSite;
+
+  const skills = raw.skills.map((s) =>
+    locale === 'ar'
+      ? {
+          ...s,
+          name: s.name_ar?.trim() || s.name,
+          category: s.category_ar?.trim() || s.category,
+        }
+      : s
+  );
+
+  return {
+    settings: localizePortfolioSettings(rawSettings, locale),
+    siteSettings,
+    statistics,
+    socialLinks: raw.socialLinks,
+    testimonial,
+    featuredProjects,
+    categories,
+    videos,
+    skills,
+    publicDocuments: raw.documents,
+    source: 'supabase',
+  };
+}
+
+function getFallbackPortfolio(locale: Locale): PublicPortfolioData {
+  return {
+    settings: getFallbackSettings(locale),
+    siteSettings: getFallbackSiteSettings(locale),
+    statistics: getFallbackStats(locale),
+    socialLinks: FALLBACK_SOCIALS,
+    testimonial: getFallbackTestimonial(locale),
+    featuredProjects: getFallbackFeatured(locale),
+    categories: getFallbackCategories(locale),
+    videos: FALLBACK_VIDEOS,
+    skills: [],
+    publicDocuments: [],
+    source: 'fallback',
+  };
+}
+
+export async function getBilingualPortfolioData(): Promise<{
+  en: PublicPortfolioData;
+  ar: PublicPortfolioData;
+}> {
   if (!isSupabaseConfigured()) {
     return {
-      settings: getFallbackSettings(locale),
-      siteSettings: getFallbackSiteSettings(locale),
-      statistics: getFallbackStats(locale),
-      socialLinks: FALLBACK_SOCIALS,
-      testimonial: getFallbackTestimonial(locale),
-      featuredProjects: getFallbackFeatured(locale),
-      categories: getFallbackCategories(locale),
-      videos: FALLBACK_VIDEOS,
-      skills: [],
-      publicDocuments: [],
-      source: 'fallback',
+      en: getFallbackPortfolio('en'),
+      ar: getFallbackPortfolio('ar'),
     };
   }
 
   try {
-    const t = getDictionary(locale);
-    const raw = await fetchRawPublicPortfolioData();
-
-    const rawVideos = (raw.videos || []) as Video[];
-    const videos = rawVideos.map((v) => enrichVideoForPlayback(v, locale));
-
-    const rawFeatured = (raw.featured || []) as FeaturedProject[];
-    const featuredProjects = rawFeatured.map((fp, idx) => ({
-      ...fp,
-      custom_title:
-        locale === 'ar'
-          ? fp.custom_title_ar?.trim() ||
-            (idx === 0 ? t.home.featured1Title : idx === 1 ? t.home.featured2Title : fp.custom_title)
-          : fp.custom_title,
-      custom_category:
-        locale === 'ar'
-          ? fp.custom_category_ar?.trim() ||
-            (idx === 0
-              ? t.home.featured1Category
-              : idx === 1
-                ? t.home.featured2Category
-                : fp.custom_category)
-          : fp.custom_category,
-      custom_description:
-        locale === 'ar'
-          ? fp.custom_description_ar?.trim() || fp.custom_description
-          : fp.custom_description,
-      video: fp.video ? enrichVideoForPlayback(fp.video, locale) : undefined,
-    }));
-
-    const rawCategories = (raw.categories || []) as VideoCategory[];
-    const categories = rawCategories.map((cat) => {
-      if (locale !== 'ar') return cat;
-      const slugKey = cat.slug as keyof typeof t.work.categories;
-      return {
-        ...cat,
-        name: cat.name_ar?.trim() || t.work.categories[slugKey] || cat.name,
-        description: cat.description_ar?.trim() || cat.description,
-      };
-    });
-
-    const rawStats = (raw.stats || []) as Statistic[];
-    const fallbackStats = getFallbackStats(locale);
-    const statistics = rawStats.map((stat, idx) => ({
-      ...stat,
-      label:
-        locale === 'ar'
-          ? stat.label_ar?.trim() || fallbackStats[idx]?.label || stat.label
-          : stat.label,
-    }));
-
-    const rawTestimonial = ((raw.testimonials as Testimonial[]) || [])[0] || null;
-    const testimonial = rawTestimonial
-      ? {
-          ...rawTestimonial,
-          quote:
-            locale === 'ar'
-              ? rawTestimonial.quote_ar?.trim() || t.home.testimonialQuote
-              : rawTestimonial.quote,
-          author_name:
-            locale === 'ar'
-              ? rawTestimonial.author_name_ar?.trim() || t.home.testimonialAuthor
-              : rawTestimonial.author_name,
-          author_title:
-            locale === 'ar'
-              ? rawTestimonial.author_title_ar?.trim() || t.home.testimonialRole
-              : rawTestimonial.author_title,
-        }
-      : null;
-
-    const rawSettings = (raw.settings as PortfolioSettings) || getFallbackSettings('en');
-    const rawSite = (raw.site as SiteSettings) || getFallbackSiteSettings('en');
-    const siteSettings: SiteSettings =
-      locale === 'ar'
-        ? {
-            ...rawSite,
-            site_title: rawSite.site_title_ar?.trim() || t.work.pageTitle,
-            privacy_policy: rawSite.privacy_policy_ar?.trim() || t.legal.privacyDefault,
-            terms_of_service: rawSite.terms_of_service_ar?.trim() || t.legal.termsDefault,
-          }
-        : rawSite;
-
-    const rawSkills = (raw.skills || []) as Skill[];
-    const skills = rawSkills.map((s) =>
-      locale === 'ar'
-        ? {
-            ...s,
-            name: s.name_ar?.trim() || s.name,
-            category: s.category_ar?.trim() || s.category,
-          }
-        : s
-    );
-
+    const raw = await fetchCachedRawPortfolio();
     return {
-      settings: localizePortfolioSettings(rawSettings, locale),
-      siteSettings,
-      statistics,
-      socialLinks: (raw.socials as SocialLink[]) || [],
-      testimonial,
-      featuredProjects,
-      categories,
-      videos,
-      skills,
-      publicDocuments: (raw.docs as DocumentRecord[]) || [],
-      source: 'supabase',
+      en: resolvePortfolioForLocale(raw, 'en'),
+      ar: resolvePortfolioForLocale(raw, 'ar'),
     };
   } catch {
     return {
-      settings: getFallbackSettings(locale),
-      siteSettings: getFallbackSiteSettings(locale),
-      statistics: getFallbackStats(locale),
-      socialLinks: FALLBACK_SOCIALS,
-      testimonial: getFallbackTestimonial(locale),
-      featuredProjects: getFallbackFeatured(locale),
-      categories: getFallbackCategories(locale),
-      videos: FALLBACK_VIDEOS,
-      skills: [],
-      publicDocuments: [],
-      source: 'fallback',
+      en: getFallbackPortfolio('en'),
+      ar: getFallbackPortfolio('ar'),
     };
   }
+}
+
+export async function getPublicPortfolioData(
+  locale: Locale = 'en'
+): Promise<PublicPortfolioData> {
+  const bilingual = await getBilingualPortfolioData();
+  return bilingual[locale];
 }

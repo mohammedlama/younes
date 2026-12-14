@@ -168,7 +168,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
           };
           rafId = requestAnimationFrame(raf);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     const onNativeScroll = () => {
@@ -203,11 +203,12 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
     const canvas = canvasRef.current;
 
     if (enable3D && canvas && !prefersReducedMotion) {
-      const startThree = () => import('three')
+      import('three')
         .then((THREE) => {
           if (destroyed) return;
 
           const scene = new THREE.Scene();
+          const radialSegs = isMobile || deviceTier === 'low' ? 32 : 64;
           const renderer = new THREE.WebGLRenderer({
             canvas,
             alpha: true,
@@ -215,8 +216,9 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             powerPreference: 'high-performance',
           });
           renderer.setSize(window.innerWidth, window.innerHeight);
-          const pixelRatio =
-            deviceTier === 'high'
+          const pixelRatio = isMobile
+            ? Math.min(window.devicePixelRatio, 1.5)
+            : deviceTier === 'high'
               ? Math.min(window.devicePixelRatio, 2)
               : deviceTier === 'mid'
                 ? Math.min(window.devicePixelRatio, 1.5)
@@ -297,7 +299,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
           pmremGenerator.dispose();
 
           // -- Procedural PBR Texture Maps (Tiered resolution for performance) --
-          const texSize = deviceTier === 'low' || isMobile ? 256 : 512;
+          const texSize = deviceTier === 'low' ? 256 : 512;
 
           const createAnodizedGrainTexture = (size: number) => {
             const c = document.createElement('canvas');
@@ -449,13 +451,14 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             roughnessMap: rubberTex,
           });
 
+          const useTransmission = !isMobile && deviceTier === 'high';
           const opticalGlass = new THREE.MeshPhysicalMaterial({
             color: 0x1a1410,
             metalness: 0.1,
             roughness: 0.02,
-            transmission: deviceTier === 'low' || isMobile ? 0.0 : 0.88,
+            transmission: useTransmission ? 0.88 : 0.0,
             transparent: true,
-            opacity: deviceTier === 'low' || isMobile ? 0.78 : 1.0,
+            opacity: useTransmission ? 1.0 : 0.78,
             ior: 1.52,
             reflectivity: 0.95,
             iridescence: 0.85,
@@ -564,47 +567,50 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
           lensGroup.position.set(0, 0, 0.86);
 
           const mountMesh = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.85, 1.85, 0.38, 64).rotateX(Math.PI / 2),
+            new THREE.CylinderGeometry(1.85, 1.85, 0.38, radialSegs).rotateX(Math.PI / 2),
             machinedMetal
           );
           mountMesh.position.z = 0.2;
           lensGroup.add(mountMesh);
 
           const chromeFlange = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.78, 1.78, 0.08, 64).rotateX(Math.PI / 2),
+            new THREE.CylinderGeometry(1.78, 1.78, 0.08, radialSegs).rotateX(Math.PI / 2),
             chromeScrewMat
           );
           chromeFlange.position.z = 0.42;
           lensGroup.add(chromeFlange);
 
           const barrel1Mesh = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.72, 1.72, 1.05, 64).rotateX(Math.PI / 2),
+            new THREE.CylinderGeometry(1.72, 1.72, 1.05, radialSegs).rotateX(Math.PI / 2),
             lensBarrelMat
           );
           barrel1Mesh.position.z = 0.95;
           lensGroup.add(barrel1Mesh);
 
           const ringMesh = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.78, 1.78, 0.72, 64).rotateX(Math.PI / 2),
+            new THREE.CylinderGeometry(1.78, 1.78, 0.72, radialSegs).rotateX(Math.PI / 2),
             bodyAnodized
           );
           ringMesh.position.z = 1.82;
           lensGroup.add(ringMesh);
 
-          // Geared cinema focus teeth (skipped on low-tier mobile to reduce draw calls)
-          if (deviceTier !== 'low') {
-            const toothGeo = new THREE.BoxGeometry(0.05, 0.05, 0.7);
-            for (let i = 0; i < 72; i++) {
-              const tooth = new THREE.Mesh(toothGeo, machinedMetal);
-              const angle = (i / 72) * Math.PI * 2;
-              tooth.position.set(Math.cos(angle) * 1.79, Math.sin(angle) * 1.79, 1.82);
-              tooth.rotation.z = angle;
-              lensGroup.add(tooth);
-            }
+          // Geared cinema focus teeth batched into 1 InstancedMesh draw call
+          const toothCount = deviceTier === 'low' ? 48 : 72;
+          const toothGeo = new THREE.BoxGeometry(0.05, 0.05, 0.7);
+          const teethMesh = new THREE.InstancedMesh(toothGeo, machinedMetal, toothCount);
+          const dummy = new THREE.Object3D();
+          for (let i = 0; i < toothCount; i++) {
+            const angle = (i / toothCount) * Math.PI * 2;
+            dummy.position.set(Math.cos(angle) * 1.79, Math.sin(angle) * 1.79, 1.82);
+            dummy.rotation.set(0, 0, angle);
+            dummy.updateMatrix();
+            teethMesh.setMatrixAt(i, dummy.matrix);
           }
+          teethMesh.instanceMatrix.needsUpdate = true;
+          lensGroup.add(teethMesh);
 
           const barrel2Mesh = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.66, 1.66, 0.6, 64).rotateX(Math.PI / 2),
+            new THREE.CylinderGeometry(1.66, 1.66, 0.6, radialSegs).rotateX(Math.PI / 2),
             machinedMetal
           );
           barrel2Mesh.position.z = 2.48;
@@ -612,7 +618,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
 
           // Front filter-thread bezel ring
           const frontBezel = new THREE.Mesh(
-            new THREE.TorusGeometry(1.58, 0.08, 16, 64),
+            new THREE.TorusGeometry(1.58, 0.08, 16, radialSegs),
             bodyAnodized
           );
           frontBezel.position.z = 2.78;
@@ -653,62 +659,55 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
           cameraModelGroup.position.x = basePosX;
 
           let cachedMaxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
-          let needsRender = true;
-          let threeFrameId: number | null = null;
-          let lastFrameTime = performance.now();
-
-          const scheduleRender = () => {
-            needsRender = true;
-            if (threeFrameId === null && !destroyed) {
-              lastFrameTime = performance.now();
-              threeFrameId = requestAnimationFrame(animate);
-            }
+          const updateBounds = () => {
+            cachedMaxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
           };
 
           const onResize = () => {
             camera3D.aspect = window.innerWidth / window.innerHeight;
             camera3D.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
-            cachedMaxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
-            scheduleRender();
+            updateBounds();
           };
           window.addEventListener('resize', onResize);
-          window.addEventListener('scroll', scheduleRender, { passive: true });
-          document.addEventListener('visibilitychange', scheduleRender);
 
-          const docResizeObserver =
-            typeof ResizeObserver !== 'undefined'
-              ? new ResizeObserver(() => {
-                  cachedMaxScroll = Math.max(1, document.body.scrollHeight - window.innerHeight);
-                  scheduleRender();
-                })
-              : null;
-          docResizeObserver?.observe(document.body);
+          const boundsObserver =
+            typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateBounds) : null;
+          boundsObserver?.observe(document.body);
 
-          const dirObserver = new MutationObserver(() => scheduleRender());
-          dirObserver.observe(document.documentElement, {
-            attributes: true,
-            attributeFilter: ['dir'],
-          });
-
-          // -- Delta-time normalized, demand-driven render loop (sleeps cleanly when idle) --
-          const minInterval = deviceTier === 'low' ? 1000 / 30 : 0;
-          let lastRenderTimestamp = 0;
+          // -- Delta-Time Normalized Render Loop with Offscreen Pause & Adaptive Pixel Scaling --
+          let lastRenderTime = performance.now();
+          let slowFrames = 0;
+          let downscaled = false;
+          const minFrameMs = deviceTier === 'low' || isMobile ? 1000 / 40 : 1000 / 60;
+          let threeFrameId: number | null = null;
 
           const animate = (time: number) => {
-            threeFrameId = null;
-            if (destroyed || document.visibilityState !== 'visible') return;
+            if (destroyed) return;
+            threeFrameId = requestAnimationFrame(animate);
 
-            if (minInterval > 0 && time - lastRenderTimestamp < minInterval) {
-              threeFrameId = requestAnimationFrame(animate);
+            if (document.visibilityState !== 'visible' || document.fullscreenElement) {
+              lastRenderTime = time;
               return;
             }
-            lastRenderTimestamp = time;
 
-            const dt = Math.min(0.05, Math.max(0.001, (time - lastFrameTime) / 1000));
-            lastFrameTime = time;
+            const elapsed = time - lastRenderTime;
+            if (elapsed < minFrameMs) return;
+            lastRenderTime = time;
 
-            const scrollProgress = currentScrollY / cachedMaxScroll;
+            if (!downscaled && elapsed > 45) {
+              slowFrames += 1;
+              if (slowFrames >= 6) {
+                downscaled = true;
+                renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio()));
+              }
+            } else if (elapsed <= 30) {
+              slowFrames = 0;
+            }
+
+            const dt = Math.min(0.05, elapsed / 1000);
+            const scrollProgress = Math.min(1, Math.max(0, currentScrollY / cachedMaxScroll));
+
             const rtlNow = document.documentElement.dir === 'rtl';
             const dirSign = rtlNow ? -1 : 1;
             const targetRotY = (rtlNow ? 0.5 : -0.5) + scrollProgress * Math.PI * 2.5 * dirSign;
@@ -716,50 +715,20 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             const targetPosX = (rtlNow ? -2 : 2) - Math.sin(scrollProgress * Math.PI * 2) * 4 * dirSign;
             const targetPosZ = Math.sin(scrollProgress * Math.PI) * 4;
 
-            const lerpFactor = 1 - Math.exp(-8 * dt);
-            const dRotY = targetRotY - cameraModelGroup.rotation.y;
-            const dRotX = targetRotX - cameraModelGroup.rotation.x;
-            const dPosX = targetPosX - cameraModelGroup.position.x;
-            const dPosZ = targetPosZ - cameraModelGroup.position.z;
-
-            cameraModelGroup.rotation.y += dRotY * lerpFactor;
-            cameraModelGroup.rotation.x += dRotX * lerpFactor;
-            cameraModelGroup.position.x += dPosX * lerpFactor;
-            cameraModelGroup.position.z += dPosZ * lerpFactor;
+            const lerpFactor = 1 - Math.exp(-6.5 * dt);
+            cameraModelGroup.rotation.y += (targetRotY - cameraModelGroup.rotation.y) * lerpFactor;
+            cameraModelGroup.rotation.x += (targetRotX - cameraModelGroup.rotation.x) * lerpFactor;
+            cameraModelGroup.position.x += (targetPosX - cameraModelGroup.position.x) * lerpFactor;
+            cameraModelGroup.position.z += (targetPosZ - cameraModelGroup.position.z) * lerpFactor;
 
             renderer.render(scene, camera3D);
-
-            const stillMoving =
-              Math.abs(dRotY) > 0.0005 ||
-              Math.abs(dRotX) > 0.0005 ||
-              Math.abs(dPosX) > 0.0005 ||
-              Math.abs(dPosZ) > 0.0005;
-
-            if (stillMoving || needsRender) {
-              needsRender = false;
-              threeFrameId = requestAnimationFrame(animate);
-            }
           };
-          scheduleRender();
+          threeFrameId = requestAnimationFrame(animate);
 
           threeCleanup = () => {
             window.removeEventListener('resize', onResize);
-            window.removeEventListener('scroll', scheduleRender);
-            document.removeEventListener('visibilitychange', scheduleRender);
-            docResizeObserver?.disconnect();
-            dirObserver.disconnect();
+            boundsObserver?.disconnect();
             if (threeFrameId !== null) cancelAnimationFrame(threeFrameId);
-
-            scene.traverse((obj) => {
-              const mesh = obj as { geometry?: { dispose: () => void }; material?: { dispose: () => void } | Array<{ dispose: () => void }> };
-              mesh.geometry?.dispose?.();
-              if (Array.isArray(mesh.material)) {
-                mesh.material.forEach((m) => m.dispose?.());
-              } else {
-                mesh.material?.dispose?.();
-              }
-            });
-
             pmremRT.dispose();
             grainTex.dispose();
             rubberTex.dispose();
@@ -768,18 +737,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             renderer.dispose();
           };
         })
-        .catch(() => {});
-
-      const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
-      if (ric) {
-        ric(() => {
-          if (!destroyed) void startThree();
-        }, { timeout: 600 });
-      } else {
-        setTimeout(() => {
-          if (!destroyed) void startThree();
-        }, 60);
-      }
+        .catch(() => { });
     }
 
     return () => {

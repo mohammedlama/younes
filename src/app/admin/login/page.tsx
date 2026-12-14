@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Eye, EyeOff, ArrowLeft, ArrowRight, Lock, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '@/components/i18n/LanguageProvider';
+import { useTurnstileWidget } from '@/lib/cloudflare/useTurnstileWidget';
 import '../admin.css';
 
 export default function AdminLoginPage() {
@@ -16,55 +17,17 @@ export default function AdminLoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const turnstileRef = useRef<HTMLDivElement | null>(null);
-  const widgetIdRef = useRef<string | null>(null);
-  const tokenRef = useRef<string>('');
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
-
-  useEffect(() => {
-    if (!siteKey || !turnstileRef.current) return;
-    let cancelled = false;
-
-    const init = () => {
-      if (!cancelled && window.turnstile && turnstileRef.current && !widgetIdRef.current) {
-        widgetIdRef.current = window.turnstile.render(turnstileRef.current, {
-          sitekey: siteKey,
-          theme: 'dark',
-          callback: (token: string) => {
-            tokenRef.current = token;
-          },
-          'error-callback': () => {
-            tokenRef.current = '';
-          },
-        });
-      }
-    };
-
-    if (window.turnstile) {
-      init();
-    } else {
-      const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile-script="true"]');
-      if (!existing) {
-        const script = document.createElement('script');
-        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-        script.async = true;
-        script.defer = true;
-        script.dataset.turnstileScript = 'true';
-        script.addEventListener('load', init);
-        document.head.appendChild(script);
-      } else {
-        existing.addEventListener('load', init);
-      }
-    }
-
-    return () => {
-      cancelled = true;
-      if (window.turnstile && widgetIdRef.current) {
-        window.turnstile.remove(widgetIdRef.current);
-        widgetIdRef.current = null;
-      }
-    };
-  }, [siteKey]);
+  const {
+    containerRef: turnstileRef,
+    tokenRef,
+    resetWidget,
+  } = useTurnstileWidget({
+    siteKey,
+    size: 'normal',
+    theme: 'dark',
+    lazy: false,
+  });
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -91,10 +54,7 @@ export default function AdminLoginPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         setError(data.error || dict.admin.login.loginFailed);
-        if (window.turnstile && widgetIdRef.current) {
-          window.turnstile.reset(widgetIdRef.current);
-          tokenRef.current = '';
-        }
+        resetWidget();
         return;
       }
 

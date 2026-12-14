@@ -19,12 +19,7 @@ export function signVideoPlaybackToken(
   videoId: number,
   ttlSeconds = DEFAULT_PLAYBACK_TTL_SECONDS
 ): { exp: number; sig: string } {
-  // Bucket to 5-minute boundaries for default TTL so URLs remain cache-stable across language/route re-renders
-  const now = Math.floor(Date.now() / 1000);
-  const exp =
-    ttlSeconds === DEFAULT_PLAYBACK_TTL_SECONDS
-      ? Math.ceil(now / 300) * 300 + DEFAULT_PLAYBACK_TTL_SECONDS
-      : now + ttlSeconds;
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const payload = `video:${videoId}:${exp}`;
   const sig = crypto
     .createHmac('sha256', getVideoSigningSecret())
@@ -64,7 +59,11 @@ export function verifyVideoPlaybackToken(
 }
 
 export function buildSignedVideoPlayUrl(videoId: number): string {
-  const { exp, sig } = signVideoPlaybackToken(videoId);
+  // Quantize expiration to 10-minute buckets (valid 15-25 min) so browser caches signed URLs
+  // across navigations and language switches instead of aborting/re-fetching video streams.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const bucketTtl = Math.ceil(nowSec / 600) * 600 + 900 - nowSec;
+  const { exp, sig } = signVideoPlaybackToken(videoId, bucketTtl);
   return `/api/videos/play/${videoId}?exp=${exp}&sig=${sig}`;
 }
 

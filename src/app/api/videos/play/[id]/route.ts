@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getVerifiedAdmin } from '@/lib/auth/authorization';
-import { createR2PresignedPlaybackUrl, isR2Configured } from '@/lib/cloudflare/r2';
+import { getR2ObjectStream, isR2Configured } from '@/lib/cloudflare/r2';
 import { enforceRateLimit, getClientIp } from '@/lib/security/rate-limit';
 import {
   extractR2VideoObjectKey,
@@ -41,6 +41,7 @@ export async function GET(
     );
   }
 
+  // Rate limit public playback requests per IP (generous for seeking/range requests)
   if (!adminSession) {
     const ip = getClientIp(request.headers);
     const limit = await enforceRateLimit({
@@ -78,19 +79,47 @@ export async function GET(
       return NextResponse.json({ ok: false, error: 'Video source not found.' }, { status: 404 });
     }
 
-    // Issue a short-lived (180s) presigned R2 edge URL so Cloudflare R2 handles HTTP 206 byte ranges
-    // natively without dropping long-lived connections through Vercel Serverless Functions.
-    const signedPlaybackUrl = await createR2PresignedPlaybackUrl(objectKey, 180);
-    return NextResponse.redirect(signedPlaybackUrl, {
-      status: 302,
-      headers: {
-        'Cache-Control': 'private, no-store, max-age=0',
-        'X-Content-Type-Options': 'nosniff',
+    const range = request.headers.get('range') || undefined;
+    const s3Response = await getR2ObjectStream(objectKey, range);
+
+    if (!s3Response.Body) {
+      return NextResponse.json({ ok: false, error: 'Video stream unavailable.' }, { status: 404 });
+    }
+
+    const webStream = s3Response.Body.transformToWebStream();
+    if (request.signal.aborted) {
+      await webStream.cancel().catch(() => {});
+      return new Response(null, { status: 499 });
+    }
+    request.signal.addEventListener(
+      'abort',
+      () => {
+        void webStream.cancel().catch(() => {});
       },
+      { once: true }
+    );
+
+    const headers = new Headers();
+    headers.set('Content-Type', s3Response.ContentType || 'video/mp4');
+    headers.set('Accept-Ranges', 'bytes');
+    headers.set('Content-Disposition', 'inline');
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Cache-Control', 'private, max-age=300');
+
+    if (s3Response.ContentLength !== undefined) {
+      headers.set('Content-Length', String(s3Response.ContentLength));
+    }
+    if (s3Response.ContentRange) {
+      headers.set('Content-Range', s3Response.ContentRange);
+    }
+
+    return new Response(webStream, {
+      status: range && s3Response.ContentRange ? 206 : 200,
+      headers,
     });
   } catch {
     return NextResponse.json(
-      { ok: false, error: 'Unable to play video.' },
+      { ok: false, error: 'Unable to stream video.' },
       { status: 500 }
     );
   }

@@ -22,14 +22,23 @@ export function FeaturedProjectsSection({
     const container = sectionRef.current;
     if (!container || !window.IntersectionObserver) return;
 
-    const videos = container.querySelectorAll('video[data-autoplay-src]');
+    const videos = container.querySelectorAll<HTMLVideoElement>('video[data-autoplay-src]');
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        videos.forEach((v) => {
+          if (!v.paused) v.pause();
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           const video = entry.target as HTMLVideoElement;
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting && document.visibilityState === 'visible') {
             const src = video.getAttribute('data-autoplay-src');
-            if (src && !video.getAttribute('src')) {
+            if (src && video.getAttribute('src') !== src) {
               video.src = src;
               video.load();
             }
@@ -39,11 +48,14 @@ export function FeaturedProjectsSection({
           }
         });
       },
-      { rootMargin: '200px 0px', threshold: 0.15 }
+      { rootMargin: '120px 0px', threshold: 0.15 }
     );
 
     videos.forEach((v) => observer.observe(v));
-    return () => observer.disconnect();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      observer.disconnect();
+    };
   }, [projects]);
 
   const titleLines = (settings.work_teaser_title || 'TAKE A LOOK AT\nMY WORK').split('\n');

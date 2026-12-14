@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/components/i18n/LanguageProvider';
 import type { Video } from '@/types/database';
 
@@ -14,49 +14,99 @@ function getVimeoEmbedUrl(url: string): string {
   return match ? `https://player.vimeo.com/video/${match[1]}?autoplay=1` : url;
 }
 
-export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video: Video }) {
-  const { dict } = useLanguage();
-  const cardRef = useRef<HTMLElement | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [isNearViewport, setIsNearViewport] = useState(false);
-  const [isActivated, setIsActivated] = useState(false);
+// Throttle simultaneous MP4 metadata loads so /work never saturates HTTP/2 streams
+// and hits net::ERR_CONNECTION_CLOSED when multiple cards lack static thumbnails.
+const MAX_CONCURRENT_PRELOADS = 2;
+let activePreloads = 0;
+const preloadQueue: Array<() => void> = [];
 
-  // Lazy-activate MP4 streams only when the reel card scrolls near/into the viewport,
-  // preventing 12+ simultaneous HTTP 206 video probes on initial /work load.
+function scheduleMetadataLoad(startFn: () => () => void): () => void {
+  let cancelled = false;
+  let releaseFn: (() => void) | null = null;
+  let started = false;
+
+  const tryRun = () => {
+    if (cancelled || started) return;
+    if (activePreloads >= MAX_CONCURRENT_PRELOADS) {
+      preloadQueue.push(tryRun);
+      return;
+    }
+    started = true;
+    activePreloads += 1;
+    let released = false;
+    const done = () => {
+      if (released) return;
+      released = true;
+      activePreloads = Math.max(0, activePreloads - 1);
+      const next = preloadQueue.shift();
+      if (next) next();
+    };
+    releaseFn = done;
+    const stopChild = startFn();
+    const safetyTimer = window.setTimeout(done, 4500);
+    const prevRelease = releaseFn;
+    releaseFn = () => {
+      window.clearTimeout(safetyTimer);
+      stopChild();
+      prevRelease();
+    };
+  };
+
+  tryRun();
+
+  return () => {
+    cancelled = true;
+    const idx = preloadQueue.indexOf(tryRun);
+    if (idx !== -1) preloadQueue.splice(idx, 1);
+    releaseFn?.();
+  };
+}
+
+export function ReelVideoPlayer({ video }: { video: Video }) {
+  const { dict } = useLanguage();
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const releaseSlotRef = useRef<(() => void) | null>(null);
+
+  const hasStaticThumb = Boolean(video.thumbnail_url);
+  const [isActivated, setIsActivated] = useState(false);
+  const [mp4SrcAttached, setMp4SrcAttached] = useState(false);
+
+  // For MP4 videos without a poster image, queue up to 2 viewport-visible metadata loads at a time
   useEffect(() => {
-    const card = cardRef.current;
-    if (!card || !window.IntersectionObserver) {
-      setIsNearViewport(true);
-      if (video.provider === 'mp4') setIsActivated(true);
+    if (video.provider !== 'mp4' || hasStaticThumb || mp4SrcAttached) return;
+    const node = cardRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setMp4SrcAttached(true);
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setIsNearViewport(true);
-            if (video.provider === 'mp4') {
-              setIsActivated(true);
-            }
-          } else {
-            const el = videoRef.current;
-            if (el && !el.paused) {
-              el.pause();
-            }
-          }
-        });
+        if (entries.some((e) => e.isIntersecting)) {
+          observer.disconnect();
+          releaseSlotRef.current = scheduleMetadataLoad(() => {
+            setMp4SrcAttached(true);
+            return () => {};
+          });
+        }
       },
-      { rootMargin: '220px 0px', threshold: 0.01 }
+      { rootMargin: '150px 0px' }
     );
 
-    observer.observe(card);
-    return () => observer.disconnect();
-  }, [video.provider]);
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      releaseSlotRef.current?.();
+      releaseSlotRef.current = null;
+    };
+  }, [video.provider, hasStaticThumb, mp4SrcAttached]);
 
+  // Pause other active reels on play, and pause automatically when scrolled out of view or backgrounded
   useEffect(() => {
     const el = videoRef.current;
-    if (!el) return;
+    const card = cardRef.current;
+    if (!el || !card) return;
 
     const handlePlay = () => {
       document.querySelectorAll<HTMLVideoElement>('.reel-card-player video').forEach((other) => {
@@ -66,9 +116,34 @@ export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video:
       });
     };
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible' && !el.paused) {
+        el.pause();
+      }
+    };
+
+    const offscreenObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              if (entries[0] && !entries[0].isIntersecting && !el.paused) {
+                el.pause();
+              }
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+
     el.addEventListener('play', handlePlay);
-    return () => el.removeEventListener('play', handlePlay);
-  }, [isActivated]);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    offscreenObserver?.observe(card);
+
+    return () => {
+      el.removeEventListener('play', handlePlay);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      offscreenObserver?.disconnect();
+    };
+  }, [isActivated, mp4SrcAttached]);
 
   useEffect(() => {
     if (!isActivated || video.provider !== 'cloudflare_stream') return;
@@ -80,7 +155,7 @@ export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video:
 
     if (el.canPlayType('application/vnd.apple.mpegurl')) {
       el.src = video.video_url;
-      el.play().catch(() => {});
+      el.play().catch(() => { });
     } else {
       import('hls.js')
         .then(({ default: Hls }) => {
@@ -90,7 +165,7 @@ export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video:
             hls.loadSource(video.video_url);
             hls.attachMedia(el);
             hls.on(Hls.Events.MANIFEST_PARSED, () => {
-              el.play().catch(() => {});
+              el.play().catch(() => { });
             });
             hlsInstance = hls;
           } else {
@@ -108,13 +183,90 @@ export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video:
     };
   }, [isActivated, video.provider, video.video_url]);
 
+  const showMp4Video = video.provider === 'mp4' && (isActivated || mp4SrcAttached);
+
+  const handleActivate = () => {
+    releaseSlotRef.current?.();
+    releaseSlotRef.current = null;
+    setIsActivated(true);
+    setMp4SrcAttached(true);
+  };
+
   return (
-    <article className="reel-card" ref={cardRef}>
-      <div className="reel-card-player">
-        {!isActivated ? (
+    <article className="reel-card">
+      <div className="reel-card-player" ref={cardRef}>
+        {video.provider === 'mp4' ? (
+          showMp4Video ? (
+            <video
+              ref={videoRef}
+              src={video.video_url}
+              poster={video.thumbnail_url || undefined}
+              controls
+              playsInline
+              preload={isActivated ? 'auto' : 'metadata'}
+              controlsList="nodownload noplaybackrate"
+              disablePictureInPicture
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+              onLoadedMetadata={() => {
+                releaseSlotRef.current?.();
+                releaseSlotRef.current = null;
+              }}
+              onError={() => {
+                releaseSlotRef.current?.();
+                releaseSlotRef.current = null;
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={handleActivate}
+              aria-label={`${dict.common.playVideo}: ${video.name}`}
+              style={{
+                position: 'relative',
+                width: '100%',
+                height: '100%',
+                border: 0,
+                padding: 0,
+                background: 'linear-gradient(160deg, #16161a 0%, #09090b 100%)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {video.thumbnail_url ? (
+                <img
+                  src={video.thumbnail_url}
+                  alt={video.name}
+                  loading="lazy"
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : null}
+              <span
+                style={{
+                  position: 'absolute',
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: '50%',
+                  background: 'rgba(10,10,10,0.75)',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  border: '1px solid rgba(255,255,255,0.25)',
+                }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+              </span>
+            </button>
+          )
+        ) : !isActivated ? (
           <button
             type="button"
-            onClick={() => setIsActivated(true)}
+            onClick={handleActivate}
             aria-label={`${dict.common.playVideo}: ${video.name}`}
             style={{
               position: 'relative',
@@ -122,7 +274,7 @@ export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video:
               height: '100%',
               border: 0,
               padding: 0,
-              background: '#0a0a0d',
+              background: '#000',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -173,7 +325,6 @@ export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video:
         ) : (
           <video
             ref={videoRef}
-            src={video.provider === 'mp4' && isNearViewport ? video.video_url : undefined}
             poster={video.thumbnail_url || undefined}
             controls
             playsInline
@@ -206,4 +357,4 @@ export const ReelVideoPlayer = memo(function ReelVideoPlayer({ video }: { video:
       <div className="reel-card-caption">{video.name}</div>
     </article>
   );
-});
+}
