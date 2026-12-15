@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { createSupabaseAdminClient, isSupabaseConfigured } from '@/lib/supabase/admin';
+import { createR2PresignedStreamUrl, isR2Configured } from '@/lib/cloudflare/r2';
 import { buildStreamPlaybackUrls } from '@/lib/cloudflare/stream';
 import { getDictionary, type Locale } from '@/lib/i18n';
 import {
@@ -204,7 +205,11 @@ export function formatCleanVideoTitle(rawTitle: string, locale: Locale = 'en'): 
   return cleaned;
 }
 
-function enrichVideoForPlayback(video: Video, locale: Locale): Video {
+function enrichVideoForPlayback(
+  video: Video,
+  locale: Locale,
+  presignedUrlMap: Map<string, string>
+): Video {
   let base = video;
 
   if (video.provider === 'cloudflare_stream' && video.stream_uid) {
@@ -214,11 +219,14 @@ function enrichVideoForPlayback(video: Video, locale: Locale): Video {
       video_url: urls.hlsUrl,
       thumbnail_url: video.thumbnail_url || urls.thumbnailUrl,
     };
-  } else if (video.provider === 'mp4' && extractR2VideoObjectKey(video.video_url || '')) {
-    base = {
-      ...video,
-      video_url: buildSignedVideoPlayUrl(video.id),
-    };
+  } else if (video.provider === 'mp4') {
+    const objectKey = extractR2VideoObjectKey(video.video_url || '');
+    if (objectKey) {
+      base = {
+        ...video,
+        video_url: presignedUrlMap.get(objectKey) || buildSignedVideoPlayUrl(video.id),
+      };
+    }
   }
 
   if (locale === 'ar') {
@@ -293,72 +301,141 @@ const fetchCachedRawPortfolio = unstable_cache(
       categoriesRes,
       videosRes,
       skillsRes,
-      docsRes,
     ] = await Promise.all([
-      db.from('portfolio_settings').select('*').limit(1).maybeSingle(),
-      db.from('site_settings').select('*').limit(1).maybeSingle(),
-      db.from('statistics').select('*').eq('is_displayed', true).order('sort_order', { ascending: true }),
-      db.from('social_links').select('*').eq('is_displayed', true).order('sort_order', { ascending: true }),
-      db.from('testimonials').select('*').eq('is_displayed', true).order('sort_order', { ascending: true }).limit(1),
+      db
+        .from('portfolio_settings')
+        .select(
+          'id, owner_name, logo_url, hero_title, hero_label, hero_subtitle, biography, expertise_one_title, expertise_one_description, expertise_two_title, expertise_two_description, portrait_url, cv_object_key, hero_primary_cta_text, hero_primary_cta_href, hero_secondary_cta_text, narrative_eyebrow, narrative_title, narrative_description, narrative_cta_text, narrative_cta_href, work_teaser_title, work_teaser_subtitle, work_teaser_cta_text, contact_title, contact_pill, contact_email, phone, updated_at'
+        )
+        .limit(1)
+        .maybeSingle(),
+      db
+        .from('site_settings')
+        .select('id, site_title, footer_year, privacy_policy, terms_of_service, updated_at')
+        .limit(1)
+        .maybeSingle(),
+      db
+        .from('statistics')
+        .select('id, value, label, prefix, suffix, icon_name, sort_order, is_displayed')
+        .eq('is_displayed', true)
+        .order('sort_order', { ascending: true }),
+      db
+        .from('social_links')
+        .select('id, platform, url, sort_order, is_displayed')
+        .eq('is_displayed', true)
+        .order('sort_order', { ascending: true }),
+      db
+        .from('testimonials')
+        .select('id, quote, author_name, author_title, avatar_url, sort_order, is_displayed')
+        .eq('is_displayed', true)
+        .order('sort_order', { ascending: true })
+        .limit(1),
       db
         .from('featured_projects')
-        .select('*, video:videos(*)')
+        .select(
+          'id, video_id, custom_title, custom_category, custom_description, custom_thumbnail_url, sort_order, is_displayed, video:videos(id, category_id, name, description, provider, video_url, stream_uid, thumbnail_url, status, is_displayed)'
+        )
         .eq('is_displayed', true)
         .order('sort_order', { ascending: true })
         .limit(2),
-      db.from('video_categories').select('*').eq('is_displayed', true).order('sort_order', { ascending: true }),
+      db
+        .from('video_categories')
+        .select('id, name, slug, description, sort_order, is_displayed')
+        .eq('is_displayed', true)
+        .order('sort_order', { ascending: true }),
       db
         .from('videos')
-        .select('*')
+        .select(
+          'id, category_id, name, description, provider, video_url, stream_uid, thumbnail_url, aspect_ratio, technology, status, is_displayed, sort_order'
+        )
         .eq('is_displayed', true)
         .eq('status', 'ready')
         .order('sort_order', { ascending: true }),
-      db.from('skills').select('*').eq('is_displayed', true).order('sort_order', { ascending: true }),
-      db.from('documents').select('*').eq('is_displayed', true).order('created_at', { ascending: false }),
+      db
+        .from('skills')
+        .select('id, name, category, proficiency, sort_order, is_displayed')
+        .eq('is_displayed', true)
+        .order('sort_order', { ascending: true }),
     ]);
 
     return {
-      settings: (settingsRes.data as PortfolioSettings) || null,
-      siteSettings: (siteRes.data as SiteSettings) || null,
-      statistics: (statsRes.data as Statistic[]) || [],
-      socialLinks: (socialsRes.data as SocialLink[]) || [],
-      testimonials: (testimonialsRes.data as Testimonial[]) || [],
-      featuredProjects: (featuredRes.data as FeaturedProject[]) || [],
-      categories: (categoriesRes.data as VideoCategory[]) || [],
-      videos: (videosRes.data as Video[]) || [],
-      skills: (skillsRes.data as Skill[]) || [],
-      documents: (docsRes.data as DocumentRecord[]) || [],
+      settings: (settingsRes.data as unknown as PortfolioSettings) || null,
+      siteSettings: (siteRes.data as unknown as SiteSettings) || null,
+      statistics: (statsRes.data as unknown as Statistic[]) || [],
+      socialLinks: (socialsRes.data as unknown as SocialLink[]) || [],
+      testimonials: (testimonialsRes.data as unknown as Testimonial[]) || [],
+      featuredProjects: (featuredRes.data as unknown as FeaturedProject[]) || [],
+      categories: (categoriesRes.data as unknown as VideoCategory[]) || [],
+      videos: (videosRes.data as unknown as Video[]) || [],
+      skills: (skillsRes.data as unknown as Skill[]) || [],
+      documents: [],
     };
   },
   ['public-portfolio-raw'],
-  { revalidate: 120, tags: ['portfolio'] }
+  { revalidate: 300, tags: ['portfolio'] }
 );
 
-function resolvePortfolioForLocale(raw: RawPortfolioRows, locale: Locale): PublicPortfolioData {
+async function buildPresignedVideoUrlMap(raw: RawPortfolioRows): Promise<Map<string, string>> {
+  const urlMap = new Map<string, string>();
+  if (!isR2Configured()) return urlMap;
+
+  const uniqueKeys = new Set<string>();
+  for (const v of raw.videos) {
+    if (v.provider === 'mp4') {
+      const k = extractR2VideoObjectKey(v.video_url || '');
+      if (k) uniqueKeys.add(k);
+    }
+  }
+  for (const fp of raw.featuredProjects) {
+    if (fp.video?.provider === 'mp4') {
+      const k = extractR2VideoObjectKey(fp.video.video_url || '');
+      if (k) uniqueKeys.add(k);
+    }
+  }
+
+  await Promise.all(
+    Array.from(uniqueKeys).map(async (key) => {
+      try {
+        const signed = await createR2PresignedStreamUrl(key, 1800, 10);
+        urlMap.set(key, signed);
+      } catch {
+        // Fallback handled per video
+      }
+    })
+  );
+
+  return urlMap;
+}
+
+function resolvePortfolioForLocale(
+  raw: RawPortfolioRows,
+  locale: Locale,
+  presignedUrlMap: Map<string, string>
+): PublicPortfolioData {
   const t = getDictionary(locale);
 
-  const videos = raw.videos.map((v) => enrichVideoForPlayback(v, locale));
+  const videos = raw.videos.map((v) => enrichVideoForPlayback(v, locale, presignedUrlMap));
   const featuredProjects = raw.featuredProjects.map((fp, idx) => ({
     ...fp,
     custom_title:
       locale === 'ar'
         ? fp.custom_title_ar?.trim() ||
-          (idx === 0 ? t.home.featured1Title : idx === 1 ? t.home.featured2Title : fp.custom_title)
+        (idx === 0 ? t.home.featured1Title : idx === 1 ? t.home.featured2Title : fp.custom_title)
         : fp.custom_title,
     custom_category:
       locale === 'ar'
         ? fp.custom_category_ar?.trim() ||
-          (idx === 0
-            ? t.home.featured1Category
-            : idx === 1
-              ? t.home.featured2Category
-              : fp.custom_category)
+        (idx === 0
+          ? t.home.featured1Category
+          : idx === 1
+            ? t.home.featured2Category
+            : fp.custom_category)
         : fp.custom_category,
     custom_description:
       locale === 'ar'
         ? fp.custom_description_ar?.trim() || fp.custom_description
         : fp.custom_description,
-    video: fp.video ? enrichVideoForPlayback(fp.video, locale) : undefined,
+    video: fp.video ? enrichVideoForPlayback(fp.video, locale, presignedUrlMap) : undefined,
   }));
 
   const categories = raw.categories.map((cat) => {
@@ -383,20 +460,20 @@ function resolvePortfolioForLocale(raw: RawPortfolioRows, locale: Locale): Publi
   const rawTestimonial = raw.testimonials[0] || null;
   const testimonial = rawTestimonial
     ? {
-        ...rawTestimonial,
-        quote:
-          locale === 'ar'
-            ? rawTestimonial.quote_ar?.trim() || t.home.testimonialQuote
-            : rawTestimonial.quote,
-        author_name:
-          locale === 'ar'
-            ? rawTestimonial.author_name_ar?.trim() || t.home.testimonialAuthor
-            : rawTestimonial.author_name,
-        author_title:
-          locale === 'ar'
-            ? rawTestimonial.author_title_ar?.trim() || t.home.testimonialRole
-            : rawTestimonial.author_title,
-      }
+      ...rawTestimonial,
+      quote:
+        locale === 'ar'
+          ? rawTestimonial.quote_ar?.trim() || t.home.testimonialQuote
+          : rawTestimonial.quote,
+      author_name:
+        locale === 'ar'
+          ? rawTestimonial.author_name_ar?.trim() || t.home.testimonialAuthor
+          : rawTestimonial.author_name,
+      author_title:
+        locale === 'ar'
+          ? rawTestimonial.author_title_ar?.trim() || t.home.testimonialRole
+          : rawTestimonial.author_title,
+    }
     : null;
 
   const rawSettings = raw.settings || getFallbackSettings('en');
@@ -404,20 +481,20 @@ function resolvePortfolioForLocale(raw: RawPortfolioRows, locale: Locale): Publi
   const siteSettings: SiteSettings =
     locale === 'ar'
       ? {
-          ...rawSite,
-          site_title: rawSite.site_title_ar?.trim() || t.work.pageTitle,
-          privacy_policy: rawSite.privacy_policy_ar?.trim() || t.legal.privacyDefault,
-          terms_of_service: rawSite.terms_of_service_ar?.trim() || t.legal.termsDefault,
-        }
+        ...rawSite,
+        site_title: rawSite.site_title_ar?.trim() || t.work.pageTitle,
+        privacy_policy: rawSite.privacy_policy_ar?.trim() || t.legal.privacyDefault,
+        terms_of_service: rawSite.terms_of_service_ar?.trim() || t.legal.termsDefault,
+      }
       : rawSite;
 
   const skills = raw.skills.map((s) =>
     locale === 'ar'
       ? {
-          ...s,
-          name: s.name_ar?.trim() || s.name,
-          category: s.category_ar?.trim() || s.category,
-        }
+        ...s,
+        name: s.name_ar?.trim() || s.name,
+        category: s.category_ar?.trim() || s.category,
+      }
       : s
   );
 
@@ -465,9 +542,10 @@ export async function getBilingualPortfolioData(): Promise<{
 
   try {
     const raw = await fetchCachedRawPortfolio();
+    const presignedUrlMap = await buildPresignedVideoUrlMap(raw);
     return {
-      en: resolvePortfolioForLocale(raw, 'en'),
-      ar: resolvePortfolioForLocale(raw, 'ar'),
+      en: resolvePortfolioForLocale(raw, 'en', presignedUrlMap),
+      ar: resolvePortfolioForLocale(raw, 'ar', presignedUrlMap),
     };
   } catch {
     return {

@@ -1,7 +1,7 @@
 import { getBilingualPortfolioData } from '@/lib/data/portfolio';
 import { LegalView } from '@/components/public/PortfolioPageViews';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 export default async function PrivacyPage() {
   const data = await getBilingualPortfolioData();

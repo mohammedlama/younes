@@ -51,9 +51,9 @@ const MAX_FILE_BYTES: Record<UploadFolder, number> = {
 export function isR2Configured(): boolean {
   return Boolean(
     process.env.CLOUDFLARE_ACCOUNT_ID &&
-      process.env.R2_ACCESS_KEY_ID &&
-      process.env.R2_SECRET_ACCESS_KEY &&
-      process.env.R2_BUCKET_NAME
+    process.env.R2_ACCESS_KEY_ID &&
+    process.env.R2_SECRET_ACCESS_KEY &&
+    process.env.R2_BUCKET_NAME
   );
 }
 
@@ -285,6 +285,35 @@ export async function listR2Objects(prefix = 'videos/') {
     }));
 }
 
+export async function createR2PresignedStreamUrl(
+  objectKey: string,
+  expiresInSeconds = 1800,
+  quantizeMinutes = 10
+): Promise<string> {
+  if (!isValidObjectKey(objectKey) && !/^(videos|media)\/[a-zA-Z0-9 ._()\-]+$/.test(objectKey)) {
+    throw new Error('Invalid R2 object key');
+  }
+
+  const client = getR2Client();
+  const bucket = getBucketName();
+
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: objectKey,
+    ResponseContentDisposition: 'inline',
+  });
+
+  const signingDate =
+    quantizeMinutes > 0
+      ? new Date(Math.floor(Date.now() / (quantizeMinutes * 60_000)) * quantizeMinutes * 60_000)
+      : new Date();
+
+  return getSignedUrl(client, command, {
+    expiresIn: expiresInSeconds,
+    signingDate,
+  });
+}
+
 export async function createR2PresignedDownloadUrl(
   objectKey: string,
   expiresInSeconds = 120,
@@ -320,23 +349,6 @@ export async function deleteR2Object(objectKey: string): Promise<void> {
     new DeleteObjectCommand({
       Bucket: bucket,
       Key: objectKey,
-    })
-  );
-}
-
-export async function getR2ObjectStream(objectKey: string, range?: string) {
-  if (!isValidObjectKey(objectKey)) {
-    throw new Error('Invalid R2 object key');
-  }
-
-  const client = getR2Client();
-  const bucket = getBucketName();
-
-  return client.send(
-    new GetObjectCommand({
-      Bucket: bucket,
-      Key: objectKey,
-      ...(range ? { Range: range } : {}),
     })
   );
 }

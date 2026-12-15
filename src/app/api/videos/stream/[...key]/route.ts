@@ -1,19 +1,17 @@
 import { NextResponse } from 'next/server';
 import { requireAdminApi } from '@/lib/auth/authorization';
 import {
-  getR2ObjectStream,
+  createR2PresignedStreamUrl,
   isR2Configured,
   isValidObjectKey,
 } from '@/lib/cloudflare/r2';
 
-export const runtime = 'nodejs';
-
 /**
- * Admin-only R2 video streamer for managing/previewing original files.
- * Public visitors must use short-lived signed URLs via `/api/videos/play/[id]`.
+ * Admin-only R2 video redirector: returns a 302 redirect to a short-lived R2 Presigned GET URL
+ * so zero media bytes ever pass through Vercel Serverless Functions.
  */
 export async function GET(
-  request: Request,
+  _request: Request,
   context: { params: Promise<{ key: string[] }> }
 ) {
   const auth = await requireAdminApi();
@@ -37,35 +35,16 @@ export async function GET(
       );
     }
 
-    const range = request.headers.get('range') || undefined;
-    const s3Response = await getR2ObjectStream(objectKey, range);
-
-    if (!s3Response.Body) {
-      return NextResponse.json({ ok: false, error: 'Video not found.' }, { status: 404 });
-    }
-
-    const webStream = s3Response.Body.transformToWebStream();
-    const headers = new Headers();
-    headers.set('Content-Type', s3Response.ContentType || 'video/mp4');
-    headers.set('Accept-Ranges', 'bytes');
-    headers.set('Content-Disposition', 'inline');
-    headers.set('X-Content-Type-Options', 'nosniff');
-    headers.set('Cache-Control', 'private, no-store');
-
-    if (s3Response.ContentLength !== undefined) {
-      headers.set('Content-Length', String(s3Response.ContentLength));
-    }
-    if (s3Response.ContentRange) {
-      headers.set('Content-Range', s3Response.ContentRange);
-    }
-
-    return new Response(webStream, {
-      status: range && s3Response.ContentRange ? 206 : 200,
-      headers,
+    const signedR2Url = await createR2PresignedStreamUrl(objectKey, 1800, 0);
+    return NextResponse.redirect(signedR2Url, {
+      status: 302,
+      headers: {
+        'Cache-Control': 'private, no-store',
+      },
     });
   } catch {
     return NextResponse.json(
-      { ok: false, error: 'Video stream failed.' },
+      { ok: false, error: 'Failed to generate video stream URL.' },
       { status: 500 }
     );
   }

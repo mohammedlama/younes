@@ -2,6 +2,7 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',
@@ -28,6 +29,7 @@ const nextConfig: NextConfig = {
       'data:',
       'blob:',
       'https://*.r2.dev',
+      'https://*.r2.cloudflarestorage.com',
       'https://*.cloudflarestream.com',
       'https://videodelivery.net',
       r2Base,
@@ -42,6 +44,7 @@ const nextConfig: NextConfig = {
       'https://*.cloudflarestream.com',
       'https://videodelivery.net',
       'https://*.r2.dev',
+      'https://*.r2.cloudflarestorage.com',
       r2Base,
       streamDomain,
     ]

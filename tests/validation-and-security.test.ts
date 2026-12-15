@@ -170,6 +170,17 @@ describe('Signed Video Playback Protection', () => {
     expect(buildSignedVideoPlayUrl(42)).toBe(buildSignedVideoPlayUrl(42));
   });
 
+  it('prevents Vercel serverless origin proxies from streaming R2 binary bytes', () => {
+    const r2Path = path.resolve(process.cwd(), 'src/lib/cloudflare/r2.ts');
+    const r2Src = fs.readFileSync(r2Path, 'utf8');
+    expect(r2Src).not.toContain('getR2ObjectStream');
+
+    const playRoutePath = path.resolve(process.cwd(), 'src/app/api/videos/play/[id]/route.ts');
+    const playSrc = fs.readFileSync(playRoutePath, 'utf8');
+    expect(playSrc).not.toContain('transformToWebStream');
+    expect(playSrc).toContain('createR2PresignedStreamUrl');
+  });
+
   it('extracts safe R2 object keys and rejects non-R2 or traversal paths', () => {
     expect(
       extractR2VideoObjectKey('https://pub-4c24e1ac52c44a3693eedccba8627446.r2.dev/videos/v21.mp4')
