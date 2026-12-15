@@ -222,9 +222,11 @@ function enrichVideoForPlayback(
   } else if (video.provider === 'mp4') {
     const objectKey = extractR2VideoObjectKey(video.video_url || '');
     if (objectKey) {
+      const fallbackUrl = buildSignedVideoPlayUrl(video.id);
       base = {
         ...video,
-        video_url: presignedUrlMap.get(objectKey) || buildSignedVideoPlayUrl(video.id),
+        video_url: presignedUrlMap.get(objectKey) || fallbackUrl,
+        fallback_video_url: fallbackUrl,
       };
     }
   }
@@ -372,7 +374,7 @@ const fetchCachedRawPortfolio = unstable_cache(
     };
   },
   ['public-portfolio-raw'],
-  { revalidate: 300, tags: ['portfolio'] }
+  { revalidate: 3600, tags: ['portfolio'] }
 );
 
 async function buildPresignedVideoUrlMap(raw: RawPortfolioRows): Promise<Map<string, string>> {
@@ -396,7 +398,7 @@ async function buildPresignedVideoUrlMap(raw: RawPortfolioRows): Promise<Map<str
   await Promise.all(
     Array.from(uniqueKeys).map(async (key) => {
       try {
-        const signed = await createR2PresignedStreamUrl(key, 1800, 10);
+        const signed = await createR2PresignedStreamUrl(key, 43200, 0);
         urlMap.set(key, signed);
       } catch {
         // Fallback handled per video

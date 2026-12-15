@@ -105,6 +105,7 @@ export interface Video {
   description_ar?: string;
   provider: VideoProvider;
   video_url: string;
+  fallback_video_url?: string;
   stream_uid: string;
   thumbnail_object_key: string;
   thumbnail_url: string;

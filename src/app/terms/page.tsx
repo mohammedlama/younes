@@ -1,7 +1,7 @@
 import { getBilingualPortfolioData } from '@/lib/data/portfolio';
 import { LegalView } from '@/components/public/PortfolioPageViews';
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export default async function TermsPage() {
   const data = await getBilingualPortfolioData();

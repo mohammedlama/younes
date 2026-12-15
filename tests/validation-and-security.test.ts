@@ -210,3 +210,54 @@ describe('Public Video Title Formatting', () => {
     expect(formatCleanVideoTitle('v21.mp4', 'en')).toBe('v21');
   });
 });
+
+describe('Vercel Cost-Safety & CI Architecture Guardrails', () => {
+  it('ensures zero R2 binary proxy streaming across API routes and components', () => {
+    const scanFiles = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        return entry.isDirectory() ? scanFiles(full) : [full];
+      });
+
+    const apiAndCompFiles = [
+      ...scanFiles(path.resolve(process.cwd(), 'src/app/api')),
+      ...scanFiles(path.resolve(process.cwd(), 'src/components')),
+    ];
+
+    for (const filePath of apiAndCompFiles) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      expect(content).not.toContain('transformToWebStream');
+      expect(content).not.toContain('getR2ObjectStream');
+    }
+  });
+
+  it('keeps images.unoptimized=true in next.config.ts', () => {
+    const nextConfigSrc = fs.readFileSync(path.resolve(process.cwd(), 'next.config.ts'), 'utf8');
+    expect(nextConfigSrc).toMatch(/unoptimized\s*:\s*true/);
+  });
+
+  it('keeps public pages ISR-cached without force-dynamic', () => {
+    const publicPages = [
+      'src/app/page.tsx',
+      'src/app/work/page.tsx',
+      'src/app/about/page.tsx',
+      'src/app/process/page.tsx',
+      'src/app/privacy/page.tsx',
+      'src/app/terms/page.tsx',
+    ];
+    for (const relPath of publicPages) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
+      expect(src).not.toContain('force-dynamic');
+      expect(src).toMatch(/export\s+const\s+revalidate\s*=\s*3600/);
+    }
+  });
+
+  it('excludes static assets from middleware matcher', () => {
+    const mwSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/middleware.ts'), 'utf8');
+    expect(mwSrc).toContain('_next/static');
+    expect(mwSrc).toContain('_next/image');
+    expect(mwSrc).toContain('favicon.ico');
+    expect(mwSrc).toContain('webp');
+    expect(mwSrc).toContain('mp4');
+  });
+});

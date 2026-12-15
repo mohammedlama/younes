@@ -26,7 +26,11 @@ export async function POST(request: Request) {
     }
 
     if (parsed.data._honey.trim().length > 0) {
-      return NextResponse.json({ ok: false, error: 'Spam detected' }, { status: 400 });
+      return NextResponse.json({
+        ok: true,
+        delivered: false,
+        message: 'Message sent successfully.',
+      });
     }
 
     const ip = getClientIp(request.headers);

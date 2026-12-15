@@ -67,10 +67,17 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const releaseSlotRef = useRef<(() => void) | null>(null);
+  const recoveredRef = useRef(false);
 
   const hasStaticThumb = Boolean(video.thumbnail_url);
   const [isActivated, setIsActivated] = useState(false);
   const [mp4SrcAttached, setMp4SrcAttached] = useState(false);
+  const [activeSrc, setActiveSrc] = useState(video.video_url);
+
+  useEffect(() => {
+    recoveredRef.current = false;
+    setActiveSrc(video.video_url);
+  }, [video.video_url]);
 
   // For MP4 videos without a poster image, queue up to 2 viewport-visible metadata loads at a time
   useEffect(() => {
@@ -87,7 +94,7 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
           observer.disconnect();
           releaseSlotRef.current = scheduleMetadataLoad(() => {
             setMp4SrcAttached(true);
-            return () => {};
+            return () => { };
           });
         }
       },
@@ -125,13 +132,13 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
     const offscreenObserver =
       typeof IntersectionObserver !== 'undefined'
         ? new IntersectionObserver(
-            (entries) => {
-              if (entries[0] && !entries[0].isIntersecting && !el.paused) {
-                el.pause();
-              }
-            },
-            { threshold: 0.05 }
-          )
+          (entries) => {
+            if (entries[0] && !entries[0].isIntersecting && !el.paused) {
+              el.pause();
+            }
+          },
+          { threshold: 0.05 }
+        )
         : null;
 
     el.addEventListener('play', handlePlay);
@@ -199,7 +206,7 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
           showMp4Video ? (
             <video
               ref={videoRef}
-              src={video.video_url}
+              src={activeSrc}
               poster={video.thumbnail_url || undefined}
               controls
               playsInline
@@ -215,6 +222,10 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
               onError={() => {
                 releaseSlotRef.current?.();
                 releaseSlotRef.current = null;
+                if (!recoveredRef.current && video.fallback_video_url && activeSrc !== video.fallback_video_url) {
+                  recoveredRef.current = true;
+                  setActiveSrc(video.fallback_video_url);
+                }
               }}
             />
           ) : (
@@ -240,6 +251,7 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
                   src={video.thumbnail_url}
                   alt={video.name}
                   loading="lazy"
+                  decoding="async"
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               ) : null}
@@ -354,7 +366,9 @@ export function ReelVideoPlayer({ video }: { video: Video }) {
           YOUNES.
         </span>
       </div>
-      <div className="reel-card-caption">{video.name}</div>
+      <div className="reel-card-caption line-clamp-2" title={video.name}>
+        {video.name}
+      </div>
     </article>
   );
 }

@@ -1,0 +1,26 @@
+name: Supabase Keep-Alive & Uptime Check
+
+on:
+  schedule:
+    - cron: '0 9 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check /api/health
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+        run: |
+          TARGET="${SITE_URL:-https://www.younesmammeri.cv}"
+          if [ -n "$HEALTH_TOKEN" ]; then
+            BODY=$(curl -sS -w "\n%{http_code}" -H "x-health-token: $HEALTH_TOKEN" "$TARGET/api/health")
+          else
+            BODY=$(curl -sS -w "\n%{http_code}" "$TARGET/api/health")
+          fi
+          CODE=$(echo "$BODY" | tail -n1)
+          JSON=$(echo "$BODY" | sed '$d')
+          echo "HTTP $CODE: $JSON"
+          [ "$CODE" -eq 200 ] && echo "$JSON" | grep -q '"ok":true'

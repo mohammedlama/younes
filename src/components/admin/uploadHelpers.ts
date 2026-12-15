@@ -25,6 +25,9 @@ export async function uploadFileToR2(
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', presignData.uploadUrl);
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    if (presignData.cacheControl) {
+      xhr.setRequestHeader('Cache-Control', presignData.cacheControl);
+    }
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) {
         onProgress(Math.round((e.loaded / e.total) * 100));

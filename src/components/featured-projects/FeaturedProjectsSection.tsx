@@ -125,6 +125,7 @@ export function FeaturedProjectsSection({
                 {mp4Src ? (
                   <video
                     data-autoplay-src={mp4Src}
+                    data-fallback-src={video?.fallback_video_url || undefined}
                     poster={thumb || undefined}
                     preload="none"
                     autoPlay
@@ -135,6 +136,15 @@ export function FeaturedProjectsSection({
                     disablePictureInPicture
                     draggable={false}
                     onContextMenu={(e) => e.preventDefault()}
+                    onError={(e) => {
+                      const el = e.currentTarget;
+                      const fallback = el.getAttribute('data-fallback-src');
+                      if (fallback && el.dataset.recovered !== 'true' && el.src !== fallback) {
+                        el.dataset.recovered = 'true';
+                        el.src = fallback;
+                        el.load();
+                      }
+                    }}
                   />
                 ) : null}
                 <span

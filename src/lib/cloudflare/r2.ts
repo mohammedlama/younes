@@ -145,11 +145,17 @@ export async function createR2PresignedUploadUrl(params: {
   const client = getR2Client();
   const bucket = getBucketName();
 
+  const isImmutablePublicAsset = params.folder !== 'documents';
+  const cacheControl = isImmutablePublicAsset
+    ? 'public, max-age=31536000, immutable'
+    : 'private, no-store';
+
   const command = new PutObjectCommand({
     Bucket: bucket,
     Key: key,
     ContentType: params.contentType,
     ContentLength: params.sizeBytes,
+    CacheControl: cacheControl,
   });
 
   const uploadUrl = await getSignedUrl(client, command, { expiresIn: 600 });
@@ -157,6 +163,7 @@ export async function createR2PresignedUploadUrl(params: {
   return {
     uploadUrl,
     objectKey: key,
+    cacheControl,
     publicUrl: params.folder === 'documents' ? '' : getPublicR2Url(key),
   };
 }
@@ -177,6 +184,7 @@ export async function initR2MultipartUpload(params: {
       Bucket: bucket,
       Key: objectKey,
       ContentType: params.contentType,
+      CacheControl: 'public, max-age=31536000, immutable',
     })
   );
 
@@ -287,8 +295,8 @@ export async function listR2Objects(prefix = 'videos/') {
 
 export async function createR2PresignedStreamUrl(
   objectKey: string,
-  expiresInSeconds = 1800,
-  quantizeMinutes = 10
+  expiresInSeconds = 43200,
+  quantizeMinutes = 0
 ): Promise<string> {
   if (!isValidObjectKey(objectKey) && !/^(videos|media)\/[a-zA-Z0-9 ._()\-]+$/.test(objectKey)) {
     throw new Error('Invalid R2 object key');

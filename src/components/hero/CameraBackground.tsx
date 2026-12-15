@@ -675,18 +675,32 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateBounds) : null;
           boundsObserver?.observe(document.body);
 
-          // -- Delta-Time Normalized Render Loop with Offscreen Pause & Adaptive Pixel Scaling --
+          // -- Delta-Time Normalized Render Loop with Offscreen/Idle Pause & Adaptive Pixel Scaling --
           let lastRenderTime = performance.now();
           let slowFrames = 0;
           let downscaled = false;
+          let isCanvasInView = true;
+          let hasRenderedOnce = false;
+          let lastAppliedRtl = isRtl;
           const minFrameMs = deviceTier === 'low' || isMobile ? 1000 / 40 : 1000 / 60;
           let threeFrameId: number | null = null;
+
+          const canvasObserver =
+            typeof IntersectionObserver !== 'undefined'
+              ? new IntersectionObserver(
+                  (entries) => {
+                    isCanvasInView = entries[0]?.isIntersecting ?? true;
+                  },
+                  { threshold: 0.01 }
+                )
+              : null;
+          canvasObserver?.observe(canvas);
 
           const animate = (time: number) => {
             if (destroyed) return;
             threeFrameId = requestAnimationFrame(animate);
 
-            if (document.visibilityState !== 'visible' || document.fullscreenElement) {
+            if (!isCanvasInView || document.visibilityState !== 'visible' || document.fullscreenElement) {
               lastRenderTime = time;
               return;
             }
@@ -715,6 +729,21 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
             const targetPosX = (rtlNow ? -2 : 2) - Math.sin(scrollProgress * Math.PI * 2) * 4 * dirSign;
             const targetPosZ = Math.sin(scrollProgress * Math.PI) * 4;
 
+            const settled =
+              hasRenderedOnce &&
+              lastAppliedRtl === rtlNow &&
+              Math.abs(targetRotY - cameraModelGroup.rotation.y) < 0.0005 &&
+              Math.abs(targetRotX - cameraModelGroup.rotation.x) < 0.0005 &&
+              Math.abs(targetPosX - cameraModelGroup.position.x) < 0.0005 &&
+              Math.abs(targetPosZ - cameraModelGroup.position.z) < 0.0005;
+
+            if (settled) {
+              return;
+            }
+
+            lastAppliedRtl = rtlNow;
+            hasRenderedOnce = true;
+
             const lerpFactor = 1 - Math.exp(-6.5 * dt);
             cameraModelGroup.rotation.y += (targetRotY - cameraModelGroup.rotation.y) * lerpFactor;
             cameraModelGroup.rotation.x += (targetRotX - cameraModelGroup.rotation.x) * lerpFactor;
@@ -728,6 +757,7 @@ export function CameraBackground({ enable3D = true }: CameraBackgroundProps) {
           threeCleanup = () => {
             window.removeEventListener('resize', onResize);
             boundsObserver?.disconnect();
+            canvasObserver?.disconnect();
             if (threeFrameId !== null) cancelAnimationFrame(threeFrameId);
             pmremRT.dispose();
             grainTex.dispose();

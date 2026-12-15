@@ -4,7 +4,7 @@ import { getRequestLocale } from '@/lib/i18n/server';
 import { getBilingualPortfolioData } from '@/lib/data/portfolio';
 import { WorkView } from '@/components/public/PortfolioPageViews';
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();

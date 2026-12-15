@@ -59,10 +59,10 @@ export function verifyVideoPlaybackToken(
 }
 
 export function buildSignedVideoPlayUrl(videoId: number): string {
-  // Quantize expiration to 10-minute buckets (valid 15-25 min) so browser caches signed URLs
-  // across navigations and language switches instead of aborting/re-fetching video streams.
+  // Quantize to 1-hour windows with a 7-day validity so stale-page onError fallbacks
+  // can self-heal via 302 redirect to a fresh 12-hour R2 presigned URL without failing.
   const nowSec = Math.floor(Date.now() / 1000);
-  const bucketTtl = Math.ceil(nowSec / 600) * 600 + 900 - nowSec;
+  const bucketTtl = Math.ceil(nowSec / 3600) * 3600 + 604800 - nowSec;
   const { exp, sig } = signVideoPlaybackToken(videoId, bucketTtl);
   return `/api/videos/play/${videoId}?exp=${exp}&sig=${sig}`;
 }

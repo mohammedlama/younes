@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getVerifiedAdmin } from '@/lib/auth/authorization';
 import { createR2PresignedStreamUrl, isR2Configured } from '@/lib/cloudflare/r2';
-import { enforceRateLimit, getClientIp } from '@/lib/security/rate-limit';
 import {
   extractR2VideoObjectKey,
   verifyVideoPlaybackToken,
@@ -9,8 +8,9 @@ import {
 import { createSupabaseAdminClient, isSupabaseConfigured } from '@/lib/supabase/admin';
 
 /**
- * Redirects (302) to a short-lived Cloudflare R2 Presigned GET URL so video bytes
- * stream directly from Cloudflare R2 with 0 bytes passing through Vercel Functions.
+ * Self-healing fallback redirector: verifies the HMAC playback token (or admin session)
+ * and redirects (302) directly to a fresh 12-hour Cloudflare R2 Presigned GET URL.
+ * Zero video bytes or Redis operations are consumed here.
  */
 export async function GET(
   request: Request,
@@ -43,22 +43,6 @@ export async function GET(
     );
   }
 
-  if (!adminSession) {
-    const ip = getClientIp(request.headers);
-    const limit = await enforceRateLimit({
-      namespace: 'video-play',
-      identifier: ip,
-      maxRequests: 120,
-      windowSeconds: 60,
-    });
-    if (!limit.allowed) {
-      return NextResponse.json(
-        { ok: false, error: 'Too many playback requests.' },
-        { status: 429 }
-      );
-    }
-  }
-
   try {
     const db = createSupabaseAdminClient();
     const { data: video, error } = await db
@@ -80,7 +64,7 @@ export async function GET(
       return NextResponse.json({ ok: false, error: 'Video source not found.' }, { status: 404 });
     }
 
-    const signedR2Url = await createR2PresignedStreamUrl(objectKey, 1800, 10);
+    const signedR2Url = await createR2PresignedStreamUrl(objectKey, 43200, 0);
     return NextResponse.redirect(signedR2Url, {
       status: 302,
       headers: {
