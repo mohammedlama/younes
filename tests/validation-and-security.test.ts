@@ -260,4 +260,16 @@ describe('Vercel Cost-Safety & CI Architecture Guardrails', () => {
     expect(mwSrc).toContain('webp');
     expect(mwSrc).toContain('mp4');
   });
+
+  it('uses HTTPS email (Resend) instead of SMTP sockets and includes OpenNext Cloudflare config', () => {
+    const mailerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/email/mailer.ts'), 'utf8');
+    expect(mailerSrc).toContain("from 'resend'");
+    expect(mailerSrc).not.toContain('nodemailer');
+
+    const wranglerSrc = fs.readFileSync(path.resolve(process.cwd(), 'wrangler.jsonc'), 'utf8');
+    expect(wranglerSrc).toContain('nodejs_compat');
+    expect(wranglerSrc).toContain('.open-next/worker.js');
+
+    expect(fs.existsSync(path.resolve(process.cwd(), 'open-next.config.ts'))).toBe(true);
+  });
 });

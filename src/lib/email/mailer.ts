@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 import { getRedisClient, isRedisConfigured } from '@/lib/redis';
 
 function escapeHtml(value: string): string {
@@ -10,12 +10,8 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export function isSmtpConfigured(): boolean {
-  return Boolean(
-    process.env.SMTP_HOST &&
-      process.env.SMTP_USER &&
-      process.env.SMTP_PASS
-  );
+export function isResendConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.trim());
 }
 
 export async function sendContactEmail(params: {
@@ -23,7 +19,7 @@ export async function sendContactEmail(params: {
   email: string;
   message: string;
   toEmail: string;
-}): Promise<{ delivered: 'smtp' | 'redis_queue' }> {
+}): Promise<{ delivered: 'resend' | 'redis_queue' }> {
   const { name, email, message, toEmail } = params;
 
   // Persist a backup copy in Upstash Redis when configured
@@ -46,36 +42,27 @@ export async function sendContactEmail(params: {
     }
   }
 
-  if (!isSmtpConfigured()) {
+  if (!isResendConfigured()) {
     if (isRedisConfigured()) {
       return { delivered: 'redis_queue' };
     }
-    throw new Error('SMTP email credentials are not configured');
+    throw new Error('RESEND_API_KEY is not configured');
   }
 
-  const port = Number(process.env.SMTP_PORT || '465');
-  const secure = process.env.SMTP_SECURE
-    ? process.env.SMTP_SECURE === 'true'
-    : port === 465;
+  const resend = new Resend(process.env.RESEND_API_KEY!.trim());
+  const rawFrom =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    process.env.SMTP_FROM_EMAIL?.trim() ||
+    'contact@younesmammeri.cv';
+  const fromAddress = rawFrom.includes('<') ? rawFrom : `Contact Form <${rawFrom}>`;
 
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port,
-    secure,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
-
-  const fromEmail = process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER!;
   const escapedName = escapeHtml(name);
   const escapedEmail = escapeHtml(email);
   const escapedMessage = escapeHtml(message).replace(/\n/g, '<br>');
 
-  await transporter.sendMail({
-    from: `"Younes Portfolio" <${fromEmail}>`,
-    to: toEmail,
+  const { error } = await resend.emails.send({
+    from: fromAddress,
+    to: [toEmail],
     replyTo: email,
     subject: `Portfolio inquiry from ${name}`,
     text: `Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`,
@@ -89,5 +76,9 @@ export async function sendContactEmail(params: {
     `,
   });
 
-  return { delivered: 'smtp' };
+  if (error) {
+    throw new Error(error.message || 'Unable to send email via Resend');
+  }
+
+  return { delivered: 'resend' };
 }

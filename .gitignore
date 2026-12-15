@@ -18,3 +18,8 @@ npm-debug.log*
 Thumbs.db
 next-env.d.ts
 *.tsbuildinfo
+
+# Cloudflare / OpenNext
+.open-next/
+.wrangler/
+.dev.vars
